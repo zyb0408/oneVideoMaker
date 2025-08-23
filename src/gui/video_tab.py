@@ -394,8 +394,11 @@ class VideoTab(QWidget, LoggerMixin):
             if not self.validate_input():
                 return
             
+            # 获取文本框中的实际内容
+            story_content = self.story_preview.toPlainText().strip()
+            
             request = VideoCompositionRequest(
-                story_text=self.story_text,
+                story_text=story_content,
                 audio_path=self.current_audio_path,
                 background_images=self.background_images,
                 resolution=self.resolution_combo.currentText(),
@@ -425,8 +428,10 @@ class VideoTab(QWidget, LoggerMixin):
     
     def validate_input(self):
         """验证输入"""
-        if not self.story_text:
-            QMessageBox.warning(self, "警告", "请先加载故事文本")
+        # 检查文本框中的实际内容，而不是是否加载了文件
+        story_content = self.story_preview.toPlainText().strip()
+        if not story_content:
+            QMessageBox.warning(self, "警告", "请在故事文本框中输入或加载故事内容")
             return False
         if not self.current_audio_path:
             QMessageBox.warning(self, "警告", "请选择音频文件")
