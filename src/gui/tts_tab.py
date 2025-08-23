@@ -6,6 +6,8 @@ TTS语音生成选项卡 - 处理文字转语音功能
 import os
 import asyncio
 from pathlib import Path
+from datetime import datetime
+import re
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QTextEdit, QComboBox, QPushButton, QProgressBar,
@@ -631,7 +633,13 @@ class TTSTab(QWidget, LoggerMixin):
     
     def set_story_text(self, story_text: str, file_path: str = ""):
         """设置故事文本（供其他选项卡调用）"""
-        self.text_input.setPlainText(story_text)
+        #打印story_text
+        self.logger.info(f"设置故事文本: {story_text}")
+        # 移除HTML标签，只保留纯文本内容
+        clean_text = self.remove_html_tags(story_text)
+        self.text_input.setPlainText(clean_text)
+        # 再次打印story_text
+        self.logger.info(f"再次打印故事文本: {clean_text}")
         
         if file_path:
             self.status_label.setText(f"已从故事加载: {os.path.basename(file_path)}")
@@ -639,6 +647,25 @@ class TTSTab(QWidget, LoggerMixin):
             self.status_label.setText("故事文本已设置")
         
         self.status_label.setStyleSheet("color: green; font-weight: bold;")
+    
+    def remove_html_tags(self, text: str) -> str:
+        """移除HTML标签，只保留纯文本内容"""
+        try:
+            # 移除HTML标签
+            clean_text = re.sub(r'<[^>]+>', '', text)
+            # 处理HTML实体
+            clean_text = clean_text.replace('&lt;', '<')
+            clean_text = clean_text.replace('&gt;', '>')
+            clean_text = clean_text.replace('&amp;', '&')
+            clean_text = clean_text.replace('&nbsp;', ' ')
+            clean_text = clean_text.replace('&quot;', '"')
+            clean_text = clean_text.replace('&#39;', "'")
+            # 清理多余的空白字符
+            clean_text = re.sub(r'\s+', ' ', clean_text).strip()
+            return clean_text
+        except Exception as e:
+            self.logger.warning(f"清理HTML标签失败: {e}")
+            return text
     
     def set_audio_file(self, audio_path: str):
         """设置音频文件（供其他选项卡调用）"""
