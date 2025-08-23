@@ -52,6 +52,7 @@ class VideoTab(QWidget, LoggerMixin):
         
         self.init_ui()
         self.load_config()
+        self.refresh_preset_images()  # 初始化时加载预设图片
     
     def _setup_font_options(self):
         """根据系统设置字体选项"""
@@ -149,6 +150,22 @@ class VideoTab(QWidget, LoggerMixin):
         self.add_images_btn.clicked.connect(self.add_images)
         images_layout.addWidget(self.add_images_btn)
         materials_layout.addLayout(images_layout)
+        
+        # 预设图片选择
+        preset_images_layout = QHBoxLayout()
+        preset_images_layout.addWidget(QLabel("预设图片:"))
+        self.preset_images_combo = QComboBox()
+        self.preset_images_combo.addItem("请选择预设图片", "")
+        preset_images_layout.addWidget(self.preset_images_combo)
+        
+        self.add_preset_btn = QPushButton("➕ 添加选中")
+        self.add_preset_btn.clicked.connect(self.add_preset_image)
+        preset_images_layout.addWidget(self.add_preset_btn)
+        
+        self.refresh_preset_btn = QPushButton("🔄 刷新")
+        self.refresh_preset_btn.clicked.connect(self.refresh_preset_images)
+        preset_images_layout.addWidget(self.refresh_preset_btn)
+        materials_layout.addLayout(preset_images_layout)
         
         self.images_list = QListWidget()
         self.images_list.setMaximumHeight(80)
@@ -383,9 +400,7 @@ class VideoTab(QWidget, LoggerMixin):
         )
         if file_paths:
             self.background_images.extend(file_paths)
-            self.images_list.clear()
-            for img_path in self.background_images:
-                self.images_list.addItem(os.path.basename(img_path))
+            self.update_images_list()
             self.status_label.setText(f"已添加 {len(file_paths)} 张图片")
     
     def generate_video(self):
@@ -570,6 +585,84 @@ class VideoTab(QWidget, LoggerMixin):
     def on_opacity_changed(self, value):
         """透明度滑块变化"""
         self.opacity_label.setText(f"{value}%")
+    
+    def refresh_preset_images(self):
+        """刷新预设图片列表"""
+        try:
+            # 获取images目录
+            images_dir = Path(config_manager.get("file_paths.images_dir", "data/images"))
+            images_dir.mkdir(parents=True, exist_ok=True)
+            
+            # 清空下拉框（保留第一个选项）
+            self.preset_images_combo.clear()
+            self.preset_images_combo.addItem("请选择预设图片", "")
+            
+            # 支持的图片格式
+            image_extensions = ['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tiff']
+            
+            # 扫描目录中的图片文件
+            image_files = []
+            for ext in image_extensions:
+                image_files.extend(images_dir.glob(f'*{ext}'))
+                image_files.extend(images_dir.glob(f'*{ext.upper()}'))
+            
+            # 按文件名排序
+            image_files.sort(key=lambda x: x.name.lower())
+            
+            # 添加到下拉框
+            for img_file in image_files:
+                display_name = img_file.name
+                # 如果文件名太长，截取前面部分
+                if len(display_name) > 30:
+                    display_name = display_name[:27] + "..."
+                
+                self.preset_images_combo.addItem(display_name, str(img_file))
+            
+            self.logger.info(f"已加载 {len(image_files)} 张预设图片")
+            
+            if len(image_files) == 0:
+                self.preset_images_combo.addItem("（没有找到图片文件）", "")
+                
+        except Exception as e:
+            self.logger.error(f"刷新预设图片失败: {e}")
+            self.preset_images_combo.clear()
+            self.preset_images_combo.addItem("加载失败", "")
+    
+    def add_preset_image(self):
+        """添加选中的预设图片"""
+        try:
+            selected_image = self.preset_images_combo.currentData()
+            if not selected_image or selected_image == "":
+                QMessageBox.warning(self, "警告", "请先选择一张预设图片")
+                return
+            
+            # 检查文件是否存在
+            if not os.path.exists(selected_image):
+                QMessageBox.warning(self, "警告", "选中的图片文件不存在")
+                return
+            
+            # 检查是否已经添加过
+            if selected_image in self.background_images:
+                QMessageBox.information(self, "提示", "该图片已经在列表中")
+                return
+            
+            # 添加到背景图片列表
+            self.background_images.append(selected_image)
+            
+            # 更新显示列表
+            self.update_images_list()
+            
+            self.status_label.setText(f"已添加预设图片: {os.path.basename(selected_image)}")
+            
+        except Exception as e:
+            self.logger.error(f"添加预设图片失败: {e}")
+            QMessageBox.critical(self, "错误", f"添加图片失败: {e}")
+    
+    def update_images_list(self):
+        """更新图片列表显示"""
+        self.images_list.clear()
+        for img_path in self.background_images:
+            self.images_list.addItem(os.path.basename(img_path))
     
     def set_audio_file(self, audio_path):
         """设置音频文件"""
