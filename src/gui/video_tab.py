@@ -7,14 +7,16 @@ import os
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtWidgets import *
-from PySide6.QtCore import Qt, Signal, QUrl
-from PySide6.QtGui import QFont, QColor
+from PySide6.QtCore import Qt, Signal, QUrl, QTimer
+from PySide6.QtGui import QFont, QColor, QPixmap, QPainter, QPen, QBrush, QImage
 from PySide6.QtMultimedia import QMediaPlayer
 try:
     from PySide6.QtMultimediaWidgets import QVideoWidget
 except ImportError:
     # 为了向后兼容，如果无法导入QVideoWidget，使用QWidget作为替代
     QVideoWidget = QWidget
+
+from PIL import Image, ImageDraw, ImageFont
 
 from ..core.video_composer import VideoComposer, VideoCompositionRequest
 from ..core.config_manager import config_manager
@@ -49,10 +51,12 @@ class VideoTab(QWidget, LoggerMixin):
         self.background_images = []
         self.story_text = ""
         self.background_color = "#000000"  # 默认背景颜色
+        self.font_color = "#FFFFFF"  # 默认字体颜色
         
         self.init_ui()
         self.load_config()
         self.refresh_preset_images()  # 初始化时加载预设图片
+        self._setup_preview_connections()  # 设置预览相关的信号连接
     
     def _setup_font_options(self):
         """根据系统设置字体选项"""
@@ -211,8 +215,19 @@ class VideoTab(QWidget, LoggerMixin):
         self.position_combo.setCurrentText("bottom")
         text_layout.addWidget(self.position_combo, 2, 1)
         
+        # 字体颜色设置
+        text_layout.addWidget(QLabel("字体颜色:"), 3, 0)
+        font_color_layout = QHBoxLayout()
+        self.font_color_btn = QPushButton("#FFFFFF")
+        self.font_color_btn.setMaximumWidth(80)
+        self.font_color_btn.setStyleSheet("background-color: #FFFFFF; color: black;")
+        self.font_color_btn.clicked.connect(self.choose_font_color)
+        font_color_layout.addWidget(self.font_color_btn)
+        font_color_layout.addStretch()
+        text_layout.addLayout(font_color_layout, 3, 1)
+        
         # 文字背景设置
-        text_layout.addWidget(QLabel("背景颜色:"), 3, 0)
+        text_layout.addWidget(QLabel("背景颜色:"), 4, 0)
         background_layout = QHBoxLayout()
         self.background_color_btn = QPushButton("#000000")
         self.background_color_btn.setMaximumWidth(80)
@@ -224,9 +239,9 @@ class VideoTab(QWidget, LoggerMixin):
         self.background_enabled_cb.setChecked(True)
         background_layout.addWidget(self.background_enabled_cb)
         background_layout.addStretch()
-        text_layout.addLayout(background_layout, 3, 1)
+        text_layout.addLayout(background_layout, 4, 1)
         
-        text_layout.addWidget(QLabel("背景透明度:"), 4, 0)
+        text_layout.addWidget(QLabel("背景透明度:"), 5, 0)
         opacity_layout = QHBoxLayout()
         self.background_opacity_slider = QSlider(Qt.Horizontal)
         self.background_opacity_slider.setRange(0, 100)
@@ -237,7 +252,7 @@ class VideoTab(QWidget, LoggerMixin):
         self.opacity_label = QLabel("50%")
         self.opacity_label.setMinimumWidth(40)
         opacity_layout.addWidget(self.opacity_label)
-        text_layout.addLayout(opacity_layout, 4, 1)
+        text_layout.addLayout(opacity_layout, 5, 1)
         
         layout.addWidget(text_group)
         
@@ -275,23 +290,52 @@ class VideoTab(QWidget, LoggerMixin):
         layout = QVBoxLayout(panel)
         
         # 视频预览
-        preview_group = QGroupBox("视频预览")
+        preview_group = QGroupBox("实时预览")
         preview_layout = QVBoxLayout(preview_group)
         
-        self.video_widget.setMinimumSize(400, 300)
+        # 创建预览标签，用于显示预览图片
+        self.preview_label = QLabel()
+        self.preview_label.setMinimumSize(400, 300)
+        self.preview_label.setMaximumSize(800, 600)
+        self.preview_label.setStyleSheet("border: 1px solid #ccc; background-color: #f0f0f0;")
+        self.preview_label.setAlignment(Qt.AlignCenter)
+        self.preview_label.setScaledContents(True)
+        self.preview_label.setText("🎨 实时预览\n请添加文本和背景图片")
+        preview_layout.addWidget(self.preview_label)
+        
+        # 预览控制按钮
+        preview_control_layout = QHBoxLayout()
+        self.update_preview_btn = QPushButton("🔄 刷新预览")
+        self.update_preview_btn.clicked.connect(self.update_preview)
+        preview_control_layout.addWidget(self.update_preview_btn)
+        
+        self.auto_preview_cb = QCheckBox("实时更新")
+        self.auto_preview_cb.setChecked(True)
+        self.auto_preview_cb.stateChanged.connect(self.on_auto_preview_changed)
+        preview_control_layout.addWidget(self.auto_preview_cb)
+        
+        preview_control_layout.addStretch()
+        preview_layout.addLayout(preview_control_layout)
+        
+        layout.addWidget(preview_group)
+        
+        # 视频播放器（用于播放生成的视频）
+        video_group = QGroupBox("视频播放")
+        video_layout = QVBoxLayout(video_group)
+        
+        self.video_widget.setMinimumSize(400, 200)
         self.video_widget.setStyleSheet("background-color: black;")
         
         if not hasattr(self, 'video_widget_available') or not self.video_widget_available:
             # 如果视频组件不可用，显示提示信息
             placeholder_layout = QVBoxLayout(self.video_widget)
-            placeholder_label = QLabel("📺 视频预览不可用\n请安装 PySide6-Addons")
+            placeholder_label = QLabel("📺 视频播放不可用\n请安装 PySide6-Addons")
             placeholder_label.setAlignment(Qt.AlignCenter)
             placeholder_label.setStyleSheet("color: white; font-size: 14px;")
             placeholder_layout.addWidget(placeholder_label)
         
-        preview_layout.addWidget(self.video_widget)
-        
-        layout.addWidget(preview_group)
+        video_layout.addWidget(self.video_widget)
+        layout.addWidget(video_group)
         
         # 进度条
         self.progress_bar = QProgressBar()
@@ -330,6 +374,12 @@ class VideoTab(QWidget, LoggerMixin):
             
             self.font_size_spinbox.setValue(text_style.get("font_size", 32))
             self.position_combo.setCurrentText(text_style.get("position", "bottom"))
+            
+            # 加载字体颜色设置
+            font_color = text_style.get("font_color", "#FFFFFF")
+            self.font_color = font_color
+            self.font_color_btn.setText(font_color)
+            self.font_color_btn.setStyleSheet(f"background-color: {font_color}; color: black;")
             
             # 加载背景颜色设置
             bg_color = text_style.get("background_color", "#000000")
@@ -370,6 +420,10 @@ class VideoTab(QWidget, LoggerMixin):
             self.story_preview.setPlainText(preview)
             self.story_text = content
             self.status_label.setText(f"已加载故事: {os.path.basename(file_path)}")
+            
+            # 触发预览更新
+            if hasattr(self, 'auto_preview_cb') and self.auto_preview_cb.isChecked():
+                self.update_preview()
     
     def load_audio(self):
         """加载音频"""
@@ -420,6 +474,7 @@ class VideoTab(QWidget, LoggerMixin):
                 codec=self.codec_combo.currentText(),
                 font_family=self.font_combo.currentData() or "System Default",
                 font_size=self.font_size_spinbox.value(),
+                font_color=self.font_color,
                 text_position=self.position_combo.currentText(),
                 background_color=self.background_color,
                 background_opacity=self.background_opacity_slider.value() / 100.0,
@@ -572,6 +627,21 @@ class VideoTab(QWidget, LoggerMixin):
         """配置更新"""
         self.load_config()
     
+    def choose_font_color(self):
+        """选择字体颜色"""
+        from PySide6.QtWidgets import QColorDialog
+        
+        color = QColorDialog.getColor(QColor(self.font_color), self, "选择字体颜色")
+        if color.isValid():
+            self.font_color = color.name()
+            self.font_color_btn.setText(self.font_color)
+            # 根据颜色亮度调整按钮文字颜色
+            text_color = "white" if self._is_dark_color(self.font_color) else "black"
+            self.font_color_btn.setStyleSheet(f"background-color: {self.font_color}; color: {text_color};")
+            
+            # 触发预览更新
+            self._on_content_changed()
+    
     def choose_background_color(self):
         """选择背景颜色"""
         from PySide6.QtWidgets import QColorDialog
@@ -581,6 +651,9 @@ class VideoTab(QWidget, LoggerMixin):
             self.background_color = color.name()
             self.background_color_btn.setText(self.background_color)
             self.background_color_btn.setStyleSheet(f"background-color: {self.background_color}; color: white;")
+            
+            # 触发预览更新
+            self._on_content_changed()
     
     def on_opacity_changed(self, value):
         """透明度滑块变化"""
@@ -663,6 +736,228 @@ class VideoTab(QWidget, LoggerMixin):
         self.images_list.clear()
         for img_path in self.background_images:
             self.images_list.addItem(os.path.basename(img_path))
+        
+        # 如果启用了实时预览，更新预览
+        if hasattr(self, 'auto_preview_cb') and self.auto_preview_cb.isChecked():
+            self.update_preview()
+    
+    def _setup_preview_connections(self):
+        """设置预览相关的信号连接"""
+        # 文本框内容变化时更新预览
+        self.story_preview.textChanged.connect(self._on_content_changed)
+        
+        # 文字样式变化时更新预览
+        self.font_combo.currentIndexChanged.connect(self._on_content_changed)  # 修复：使用currentIndexChanged
+        self.font_size_spinbox.valueChanged.connect(self._on_content_changed)
+        self.position_combo.currentTextChanged.connect(self._on_content_changed)
+        
+        # 字体颜色变化时更新预览
+        self.font_color_btn.clicked.connect(self._on_content_changed)
+        
+        # 背景样式变化时更新预览
+        self.background_enabled_cb.stateChanged.connect(self._on_content_changed)
+        self.background_opacity_slider.valueChanged.connect(self._on_content_changed)
+    
+    def _on_content_changed(self):
+        """内容变化时的处理"""
+        if hasattr(self, 'auto_preview_cb') and self.auto_preview_cb.isChecked():
+            # 使用定时器延迟更新，避免频繁更新
+            if hasattr(self, '_preview_timer'):
+                self._preview_timer.stop()
+            else:
+                self._preview_timer = QTimer()
+                self._preview_timer.setSingleShot(True)
+                self._preview_timer.timeout.connect(self.update_preview)
+            
+            self._preview_timer.start(500)  # 500ms延迟
+    
+    def on_auto_preview_changed(self, state):
+        """实时预览开关变化"""
+        if state == Qt.Checked:
+            self.update_preview()
+    
+    def update_preview(self):
+        """更新预览图片"""
+        try:
+            # 检查是否有必要的内容
+            story_content = self.story_preview.toPlainText().strip()
+            if not story_content or not self.background_images:
+                self.preview_label.setText("🎨 实时预览\n请添加文本和背景图片")
+                return
+            
+            # 使用第一张背景图片进行预览
+            background_path = self.background_images[0]
+            if not os.path.exists(background_path):
+                self.preview_label.setText("⚠️ 背景图片不存在")
+                return
+            
+            # 生成预览图片
+            preview_image = self._create_preview_image(background_path, story_content)
+            if preview_image:
+                # 转换为QPixmap并显示
+                pixmap = self._pil_to_qpixmap(preview_image)
+                self.preview_label.setPixmap(pixmap)
+            else:
+                self.preview_label.setText("⚠️ 预览生成失败")
+                
+        except Exception as e:
+            self.logger.error(f"更新预览失败: {e}")
+            self.preview_label.setText(f"⚠️ 预览错误: {str(e)[:30]}...")
+    
+    def _create_preview_image(self, background_path: str, text: str) -> Image.Image:
+        """创建预览图片"""
+        try:
+            # 打开背景图片
+            with Image.open(background_path) as bg_img:
+                bg_img = bg_img.copy()
+                
+                # 缩放到合适的尺寸进行预览（比如800x600）
+                preview_size = (800, 600)
+                bg_img = bg_img.resize(preview_size, Image.Resampling.LANCZOS)
+                
+                # 获取文字样式设置
+                font_size = int(self.font_size_spinbox.value() * 0.7)  # 适当缩小字号
+                text_position = self.position_combo.currentText()
+                background_enabled = self.background_enabled_cb.isChecked()
+                background_opacity = self.background_opacity_slider.value() / 100.0
+                
+                # 添加文字
+                img_with_text = self._add_text_to_preview_image(
+                    bg_img, text, font_size, text_position, 
+                    background_enabled, self.background_color, background_opacity
+                )
+                
+                return img_with_text
+                
+        except Exception as e:
+            self.logger.error(f"创建预览图片失败: {e}")
+            return None
+    
+    def _add_text_to_preview_image(
+        self, img: Image.Image, text: str, font_size: int, 
+        position: str, bg_enabled: bool, bg_color: str, bg_opacity: float
+    ) -> Image.Image:
+        """在预览图片上添加文字"""
+        if not text.strip():
+            return img
+        
+        draw = ImageDraw.Draw(img)
+        
+        # 获取字体（简化版，使用系统默认字体）
+        try:
+            # 尝试加载中文字体
+            font = self._get_preview_font(font_size)
+        except Exception:
+            font = ImageFont.load_default()
+        
+        # 只显示文本的前100个字符作为预览
+        preview_text = text[:100] + "..." if len(text) > 100 else text
+        
+        # 计算文字位置
+        img_width, img_height = img.size
+        text_bbox = draw.textbbox((0, 0), preview_text, font=font)
+        text_width = text_bbox[2] - text_bbox[0]
+        text_height = text_bbox[3] - text_bbox[1]
+        
+        # 根据位置设置计算坐标
+        if position == "top":
+            x = (img_width - text_width) // 2
+            y = 20
+        elif position == "center":
+            x = (img_width - text_width) // 2
+            y = (img_height - text_height) // 2
+        else:  # bottom
+            x = (img_width - text_width) // 2
+            y = img_height - text_height - 20
+        
+        # 绘制文字背景
+        if bg_enabled and bg_color:
+            padding = 10
+            bg_color_rgb = self._hex_to_rgb(bg_color)
+            if bg_color_rgb:
+                alpha = int(255 * bg_opacity)
+                # 创建半透明背景
+                overlay = Image.new('RGBA', img.size, (0, 0, 0, 0))
+                overlay_draw = ImageDraw.Draw(overlay)
+                overlay_draw.rectangle(
+                    [x - padding, y - padding, x + text_width + padding, y + text_height + padding],
+                    fill=(*bg_color_rgb, alpha)
+                )
+                img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
+                draw = ImageDraw.Draw(img)
+        
+        # 绘制文字（使用用户选择的字体颜色）
+        font_color_rgb = self._hex_to_rgb(self.font_color)
+        draw.text((x, y), preview_text, font=font, fill=font_color_rgb)
+        
+        return img
+    
+    def _get_preview_font(self, font_size: int):
+        """获取预览用字体"""
+        import platform
+        system = platform.system()
+        
+        if system == "Darwin":  # macOS
+            font_paths = [
+                "/System/Library/Fonts/PingFang.ttc",
+                "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                "/System/Library/Fonts/STHeiti Light.ttc"
+            ]
+        elif system == "Windows":
+            font_paths = [
+                "C:/Windows/Fonts/msyh.ttc",
+                "C:/Windows/Fonts/simhei.ttf",
+                "C:/Windows/Fonts/arial.ttf"
+            ]
+        else:  # Linux
+            font_paths = [
+                "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+            ]
+        
+        for font_path in font_paths:
+            if os.path.exists(font_path):
+                try:
+                    return ImageFont.truetype(font_path, font_size)
+                except Exception:
+                    continue
+        
+        return ImageFont.load_default()
+    
+    def _hex_to_rgb(self, hex_color: str) -> tuple:
+        """将十六进制颜色转换为RGB"""
+        try:
+            hex_color = hex_color.lstrip('#')
+            return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+        except Exception:
+            return (255, 255, 255)  # 默认白色
+    
+    def _is_dark_color(self, hex_color: str) -> bool:
+        """判断颜色是否为深色"""
+        try:
+            rgb = self._hex_to_rgb(hex_color)
+            # 使用亮度公式判断
+            brightness = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000
+            return brightness < 128
+        except Exception:
+            return False
+    
+    def _pil_to_qpixmap(self, pil_image: Image.Image) -> QPixmap:
+        """将PIL图片转换为QPixmap"""
+        try:
+            # 转换为RGB模式
+            if pil_image.mode != 'RGB':
+                pil_image = pil_image.convert('RGB')
+            
+            # 转换为QPixmap
+            width, height = pil_image.size
+            bytes_per_line = width * 3
+            q_image = QImage(pil_image.tobytes(), width, height, bytes_per_line, QImage.Format_RGB888)
+            
+            return QPixmap.fromImage(q_image)
+        except Exception as e:
+            self.logger.error(f"PIL转换QPixmap失败: {e}")
+            return QPixmap()
     
     def set_audio_file(self, audio_path):
         """设置音频文件"""
