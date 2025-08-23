@@ -115,7 +115,8 @@ class VideoTab(QWidget, LoggerMixin):
         materials_layout.addLayout(story_layout)
         
         self.story_preview = QTextEdit()
-        self.story_preview.setMaximumHeight(50)  # 减小高度
+        # 移除高度限制，让用户可以输入更多文字
+        self.story_preview.setMinimumHeight(60)  # 设置最小高度
         self.story_preview.setPlaceholderText("故事文本预览...")
         materials_layout.addWidget(self.story_preview)
         
@@ -240,6 +241,18 @@ class VideoTab(QWidget, LoggerMixin):
         opacity_layout.addWidget(self.opacity_label)
         text_layout.addLayout(opacity_layout, 5, 1)
         
+        # 动画效果设置
+        text_layout.addWidget(QLabel("动画效果:"), 6, 0)
+        self.animation_combo = QComboBox()
+        self.animation_combo.addItem("无动画", "none")
+        self.animation_combo.addItem("淡入", "fade_in")
+        self.animation_combo.addItem("打字机效果", "typewriter")
+        self.animation_combo.addItem("从底部滑入", "slide_up")
+        self.animation_combo.addItem("缩放效果", "scale")
+        self.animation_combo.addItem("闪烁效果", "blink")
+        self.animation_combo.setCurrentText("淡入")  # 默认选择
+        text_layout.addWidget(self.animation_combo, 6, 1)
+        
         layout.addWidget(text_group)
         
         # 操作按钮
@@ -362,6 +375,13 @@ class VideoTab(QWidget, LoggerMixin):
             self.background_opacity_slider.setValue(opacity)
             self.opacity_label.setText(f"{opacity}%")
             
+            # 加载动画设置
+            animation = text_style.get("animation", "fade_in")
+            for i in range(self.animation_combo.count()):
+                if self.animation_combo.itemData(i) == animation:
+                    self.animation_combo.setCurrentIndex(i)
+                    break
+            
         except Exception as e:
             self.logger.error(f"加载配置失败: {e}")
     
@@ -446,7 +466,9 @@ class VideoTab(QWidget, LoggerMixin):
                 text_position=self.position_combo.currentText(),
                 background_color=self.background_color,
                 background_opacity=self.background_opacity_slider.value() / 100.0,
-                background_enabled=self.background_enabled_cb.isChecked()
+                background_enabled=self.background_enabled_cb.isChecked(),
+                animation=self.animation_combo.currentData() or "fade_in",
+                animation_duration=1.0  # 可以后续增加控制
             )
             
             self.set_generating_state(True)
@@ -684,6 +706,7 @@ class VideoTab(QWidget, LoggerMixin):
         self.font_combo.currentIndexChanged.connect(self._on_content_changed)  # 修复：使用currentIndexChanged
         self.font_size_spinbox.valueChanged.connect(self._on_content_changed)
         self.position_combo.currentTextChanged.connect(self._on_content_changed)
+        self.animation_combo.currentTextChanged.connect(self._on_content_changed)  # 新增动画选择
         
         # 字体颜色变化时更新预览
         self.font_color_btn.clicked.connect(self._on_content_changed)

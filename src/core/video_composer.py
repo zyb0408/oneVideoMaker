@@ -317,15 +317,23 @@ class VideoComposer(LoggerMixin):
                 with Image.open(bg_path) as bg_img:
                     bg_img = bg_img.copy()
                     
-                    # 添加文字
-                    img_with_text = self._add_text_to_image(bg_img, text_segment, request)
-                    
-                    # 保存带文字的图片
-                    output_path = os.path.join(self.temp_dir, f"text_img_{i:04d}.jpg")
-                    img_with_text.save(output_path, "JPEG", quality=95)
-                    
-                    text_image_paths.append(output_path)
-                    
+                    # 根据动画类型生成不同的图片序列
+                    if request.animation == "typewriter" and text_segment.strip():
+                        # 打字机效果：逐个字符显示
+                        animation_images = self._create_typewriter_animation(
+                            bg_img, text_segment, request, i
+                        )
+                        text_image_paths.extend(animation_images)
+                    else:
+                        # 普通效果：直接显示全部文字
+                        img_with_text = self._add_text_to_image(bg_img, text_segment, request)
+                        
+                        # 保存带文字的图片
+                        output_path = os.path.join(self.temp_dir, f"text_img_{i:04d}.jpg")
+                        img_with_text.save(output_path, "JPEG", quality=95)
+                        
+                        text_image_paths.append(output_path)
+                        
             except Exception as e:
                 self.logger.error(f"创建文字图片失败: {e}")
                 raise
@@ -371,6 +379,65 @@ class VideoComposer(LoggerMixin):
                 segments.append('。'.join(segment_sentences) + ('。' if segment_sentences else ''))
         
         return segments
+    
+    def _create_typewriter_animation(
+        self, 
+        bg_img: Image.Image, 
+        text: str, 
+        request: VideoCompositionRequest, 
+        segment_idx: int
+    ) -> List[str]:
+        """
+        创建打字机效果的图片序列
+        
+        Args:
+            bg_img: 背景图片
+            text: 要显示的文本
+            request: 合成请求
+            segment_idx: 段落索引
+            
+        Returns:
+            list: 打字机动画图片路径列表
+        """
+        animation_paths = []
+        text = text.strip()
+        
+        if not text:
+            return animation_paths
+        
+        # 每个字符显示的间隔帧数（大约每秒显示5个字符）
+        chars_per_second = 8  # 调整这个值可以控制打字速度
+        frames_per_char = max(1, 30 // chars_per_second)  # 30fps
+        
+        # 逐个字符生成图片
+        for char_idx in range(1, len(text) + 1):
+            partial_text = text[:char_idx]
+            
+            # 创建带部分文字的图片
+            img_with_text = self._add_text_to_image(bg_img.copy(), partial_text, request)
+            
+            # 保存图片（生成多个相同的帧来控制显示时间）
+            for frame in range(frames_per_char):
+                output_path = os.path.join(
+                    self.temp_dir, 
+                    f"typewriter_{segment_idx:02d}_{char_idx:03d}_{frame:02d}.jpg"
+                )
+                img_with_text.save(output_path, "JPEG", quality=95)
+                animation_paths.append(output_path)
+        
+        # 最后显示完整文本一段时间（大约3秒）
+        final_img = self._add_text_to_image(bg_img.copy(), text, request)
+        final_frames = 90  # 3秒 * 30fps
+        
+        for frame in range(final_frames):
+            output_path = os.path.join(
+                self.temp_dir, 
+                f"typewriter_{segment_idx:02d}_final_{frame:03d}.jpg"
+            )
+            final_img.save(output_path, "JPEG", quality=95)
+            animation_paths.append(output_path)
+        
+        return animation_paths
     
     def _add_text_to_image(
         self, 
@@ -599,7 +666,7 @@ class VideoComposer(LoggerMixin):
         duration: float
     ) -> None:
         """
-        使用FFmpeg生成视频
+        使用FFmpeg生成视频，支持动画帧序列
         
         Args:
             image_paths: 图片路径列表
@@ -609,43 +676,62 @@ class VideoComposer(LoggerMixin):
             duration: 总时长
         """
         try:
-            # 计算每张图片的显示时长
-            if len(image_paths) == 1:
-                image_duration = duration
+            # 如果是动画效果（有很多帧），使用不同的处理方式
+            if request.animation == "typewriter" and len(image_paths) > 10:
+                # 打字机效果：将所有帧作为视频序列
+                # 创建临时文件列表
+                filelist_path = os.path.join(self.temp_dir, "filelist.txt")
+                with open(filelist_path, 'w', encoding='utf-8') as f:
+                    for img_path in image_paths:
+                        # FFmpeg需要每个文件显示的时间
+                        f.write(f"file '{img_path}'\n")
+                        f.write(f"duration {1/30}\n")  # 每帧显示1/30秒
+                    # 最后一帧需要特殊处理
+                    if image_paths:
+                        f.write(f"file '{image_paths[-1]}'\n")
+                
+                # 使用concat demuxer创建视频
+                video_input = ffmpeg.input(filelist_path, format='concat', safe=0)
+                video_stream = video_input  # 直接使用video_input，不访问.video属性
             else:
-                image_duration = request.image_transition_duration
-            
-            # 创建图片序列
-            image_inputs = []
-            for i, img_path in enumerate(image_paths):
-                # 计算此图片的显示时长
-                if i == len(image_paths) - 1:  # 最后一张图片
-                    remaining_duration = duration - i * image_duration
-                    current_duration = max(remaining_duration, 1.0)
+                # 原有逻辑：静态图片或少量帧
+                if len(image_paths) == 1:
+                    image_duration = duration
                 else:
-                    current_duration = image_duration
+                    image_duration = request.image_transition_duration
                 
-                # 添加图片输入
-                image_input = ffmpeg.input(img_path, t=current_duration, framerate=1/current_duration)
-                image_inputs.append(image_input)
-            
-            # 如果有多张图片，需要连接它们
-            if len(image_inputs) > 1:
-                # 连接所有图片
-                video_stream = ffmpeg.concat(*image_inputs, v=1, a=0)
+                # 创建图片序列
+                image_inputs = []
+                for i, img_path in enumerate(image_paths):
+                    # 计算此图片的显示时长
+                    if i == len(image_paths) - 1:  # 最后一张图片
+                        remaining_duration = duration - i * image_duration
+                        current_duration = max(remaining_duration, 1.0)
+                    else:
+                        current_duration = image_duration
+                    
+                    # 添加图片输入
+                    image_input = ffmpeg.input(img_path, t=current_duration, framerate=1/current_duration)
+                    image_inputs.append(image_input)
                 
-                # 如果需要过渡效果，可以在这里添加
-                if request.transition_effect == "fade":
-                    # 添加淡入淡出效果（简化版本）
-                    pass
-            else:
-                video_stream = image_inputs[0]
+                # 如果有多张图片，需要连接它们
+                if len(image_inputs) > 1:
+                    video_stream = ffmpeg.concat(*image_inputs, v=1, a=0)
+                else:
+                    video_stream = image_inputs[0]
             
             # 设置视频参数
             codec = self._codec_map[request.codec]
             resolution = self._resolution_map[request.resolution]
             
-            video_stream = video_stream.video.filter('scale', resolution[0], resolution[1])
+            # 根据video_stream的类型正确访问视频流
+            if request.animation == "typewriter" and len(image_paths) > 10:
+                # 对于concat demuxer，直接使用filter
+                video_stream = video_stream.filter('scale', resolution[0], resolution[1])
+            else:
+                # 对于普通图片序列，需要访问.video属性
+                video_stream = video_stream.video.filter('scale', resolution[0], resolution[1])
+            
             video_stream = video_stream.filter('fps', fps=request.framerate)
             
             # 加载音频

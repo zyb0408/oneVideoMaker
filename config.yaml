@@ -2,8 +2,8 @@ app_settings:
   auto_check_update: true
   language: zh_CN
   theme: light
-  window_height: 1026
-  window_width: 1512
+  window_height: 945
+  window_width: 1821
 error_handling:
   log_backup_count: 5
   log_level: INFO
