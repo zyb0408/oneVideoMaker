@@ -1,0 +1,380 @@
+# -*- coding: utf-8 -*-
+"""
+视频合成选项卡 - 处理视频合成功能
+"""
+
+import os
+from datetime import datetime
+from pathlib import Path
+from PySide6.QtWidgets import *
+from PySide6.QtCore import Qt, Signal, QUrl
+from PySide6.QtGui import QFont, QColor
+from PySide6.QtMultimedia import QMediaPlayer, QVideoWidget
+
+from ..core.video_composer import VideoComposer, VideoCompositionRequest
+from ..core.config_manager import config_manager
+from ..utils.logger import LoggerMixin
+
+
+class VideoTab(QWidget, LoggerMixin):
+    """视频合成选项卡"""
+    
+    video_generated = Signal(str)  # 视频文件路径
+    
+    def __init__(self, task_manager, parent=None):
+        super().__init__(parent)
+        self.task_manager = task_manager
+        self.video_composer = VideoComposer()
+        self.current_thread = None
+        
+        # 媒体播放器
+        self.media_player = QMediaPlayer()
+        self.video_widget = QVideoWidget()
+        self.media_player.setVideoOutput(self.video_widget)
+        
+        self.current_video_path = ""
+        self.current_audio_path = ""
+        self.background_images = []
+        self.story_text = ""
+        
+        self.init_ui()
+        self.load_config()
+    
+    def init_ui(self):
+        """初始化用户界面"""
+        layout = QHBoxLayout(self)
+        splitter = QSplitter(Qt.Horizontal)
+        layout.addWidget(splitter)
+        
+        # 左侧控制面板
+        left_panel = self.create_control_panel()
+        splitter.addWidget(left_panel)
+        
+        # 右侧预览面板
+        right_panel = self.create_preview_panel()
+        splitter.addWidget(right_panel)
+        
+        splitter.setSizes([500, 700])
+    
+    def create_control_panel(self):
+        """创建控制面板"""
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        
+        # 素材输入
+        materials_group = QGroupBox("素材输入")
+        materials_layout = QVBoxLayout(materials_group)
+        
+        # 故事文本
+        story_layout = QHBoxLayout()
+        story_layout.addWidget(QLabel("故事文本:"))
+        self.load_story_btn = QPushButton("📖 加载故事")
+        self.load_story_btn.clicked.connect(self.load_story)
+        story_layout.addWidget(self.load_story_btn)
+        materials_layout.addLayout(story_layout)
+        
+        self.story_preview = QTextEdit()
+        self.story_preview.setMaximumHeight(60)
+        self.story_preview.setPlaceholderText("故事文本预览...")
+        materials_layout.addWidget(self.story_preview)
+        
+        # 音频文件
+        audio_layout = QHBoxLayout()
+        audio_layout.addWidget(QLabel("音频文件:"))
+        self.load_audio_btn = QPushButton("🎵 选择音频")
+        self.load_audio_btn.clicked.connect(self.load_audio)
+        audio_layout.addWidget(self.load_audio_btn)
+        materials_layout.addLayout(audio_layout)
+        
+        self.audio_info_label = QLabel("未选择音频文件")
+        materials_layout.addWidget(self.audio_info_label)
+        
+        # 背景图片
+        images_layout = QHBoxLayout()
+        images_layout.addWidget(QLabel("背景图片:"))
+        self.add_images_btn = QPushButton("🖼 添加图片")
+        self.add_images_btn.clicked.connect(self.add_images)
+        images_layout.addWidget(self.add_images_btn)
+        materials_layout.addLayout(images_layout)
+        
+        self.images_list = QListWidget()
+        self.images_list.setMaximumHeight(80)
+        materials_layout.addWidget(self.images_list)
+        
+        layout.addWidget(materials_group)
+        
+        # 视频设置
+        video_group = QGroupBox("视频设置")
+        video_layout = QGridLayout(video_group)
+        
+        video_layout.addWidget(QLabel("分辨率:"), 0, 0)
+        self.resolution_combo = QComboBox()
+        self.resolution_combo.addItems(["1080p", "4K", "720p"])
+        video_layout.addWidget(self.resolution_combo, 0, 1)
+        
+        video_layout.addWidget(QLabel("编码:"), 1, 0)
+        self.codec_combo = QComboBox()
+        self.codec_combo.addItems(["H.264", "H.265"])
+        video_layout.addWidget(self.codec_combo, 1, 1)
+        
+        layout.addWidget(video_group)
+        
+        # 文字样式
+        text_group = QGroupBox("文字样式")
+        text_layout = QGridLayout(text_group)
+        
+        text_layout.addWidget(QLabel("字体:"), 0, 0)
+        self.font_combo = QComboBox()
+        self.font_combo.addItems(["Microsoft YaHei", "SimHei", "Arial"])
+        text_layout.addWidget(self.font_combo, 0, 1)
+        
+        text_layout.addWidget(QLabel("字号:"), 1, 0)
+        self.font_size_spinbox = QSpinBox()
+        self.font_size_spinbox.setRange(16, 64)
+        self.font_size_spinbox.setValue(32)
+        text_layout.addWidget(self.font_size_spinbox, 1, 1)
+        
+        text_layout.addWidget(QLabel("位置:"), 2, 0)
+        self.position_combo = QComboBox()
+        self.position_combo.addItems(["top", "center", "bottom"])
+        self.position_combo.setCurrentText("bottom")
+        text_layout.addWidget(self.position_combo, 2, 1)
+        
+        layout.addWidget(text_group)
+        
+        # 操作按钮
+        self.generate_btn = QPushButton("🎬 生成视频")
+        self.generate_btn.setMinimumHeight(40)
+        self.generate_btn.clicked.connect(self.generate_video)
+        layout.addWidget(self.generate_btn)
+        
+        self.stop_btn = QPushButton("⏹ 停止生成")
+        self.stop_btn.setEnabled(False)
+        self.stop_btn.clicked.connect(self.stop_generation)
+        layout.addWidget(self.stop_btn)
+        
+        # 视频控制
+        control_layout = QHBoxLayout()
+        self.play_btn = QPushButton("▶")
+        self.play_btn.setEnabled(False)
+        self.play_btn.clicked.connect(self.play_video)
+        control_layout.addWidget(self.play_btn)
+        
+        self.save_btn = QPushButton("💾 保存")
+        self.save_btn.setEnabled(False)
+        self.save_btn.clicked.connect(self.save_video)
+        control_layout.addWidget(self.save_btn)
+        
+        layout.addLayout(control_layout)
+        layout.addStretch()
+        
+        return panel
+    
+    def create_preview_panel(self):
+        """创建预览面板"""
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        
+        # 视频预览
+        preview_group = QGroupBox("视频预览")
+        preview_layout = QVBoxLayout(preview_group)
+        
+        self.video_widget.setMinimumSize(400, 300)
+        self.video_widget.setStyleSheet("background-color: black;")
+        preview_layout.addWidget(self.video_widget)
+        
+        layout.addWidget(preview_group)
+        
+        # 进度条
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setVisible(False)
+        layout.addWidget(self.progress_bar)
+        
+        # 状态标签
+        self.status_label = QLabel("就绪")
+        self.status_label.setStyleSheet("color: green; font-weight: bold;")
+        layout.addWidget(self.status_label)
+        
+        return panel
+    
+    def load_config(self):
+        """加载配置"""
+        try:
+            video_settings = config_manager.get_video_settings()
+            self.resolution_combo.setCurrentText(video_settings.get("resolution", "1080p"))
+            self.codec_combo.setCurrentText(video_settings.get("codec", "H.264"))
+            
+            text_style = config_manager.get_text_style()
+            self.font_combo.setCurrentText(text_style.get("font_family", "Microsoft YaHei"))
+            self.font_size_spinbox.setValue(text_style.get("font_size", 32))
+            self.position_combo.setCurrentText(text_style.get("position", "bottom"))
+            
+        except Exception as e:
+            self.logger.error(f"加载配置失败: {e}")
+    
+    def load_story(self):
+        """加载故事"""
+        file_path, _ = QFileDialog.getOpenFileName(self, "选择故事文件", "", "文本文件 (*.txt)")
+        if file_path:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+            
+            separator = "# ========================================\n\n"
+            if separator in content:
+                content = content.split(separator, 1)[1]
+            
+            preview = content[:100] + "..." if len(content) > 100 else content
+            self.story_preview.setPlainText(preview)
+            self.story_text = content
+            self.status_label.setText(f"已加载故事: {os.path.basename(file_path)}")
+    
+    def load_audio(self):
+        """加载音频"""
+        file_path, _ = QFileDialog.getOpenFileName(self, "选择音频文件", "", "音频文件 (*.mp3 *.wav)")
+        if file_path:
+            self.current_audio_path = file_path
+            self.audio_info_label.setText(f"文件: {os.path.basename(file_path)}")
+            self.status_label.setText(f"已加载音频: {os.path.basename(file_path)}")
+    
+    def add_images(self):
+        """添加图片"""
+        file_paths, _ = QFileDialog.getOpenFileNames(self, "选择背景图片", "", "图片文件 (*.png *.jpg *.jpeg)")
+        if file_paths:
+            self.background_images.extend(file_paths)
+            self.images_list.clear()
+            for img_path in self.background_images:
+                self.images_list.addItem(os.path.basename(img_path))
+            self.status_label.setText(f"已添加 {len(file_paths)} 张图片")
+    
+    def generate_video(self):
+        """生成视频"""
+        try:
+            if not self.validate_input():
+                return
+            
+            request = VideoCompositionRequest(
+                story_text=self.story_text,
+                audio_path=self.current_audio_path,
+                background_images=self.background_images,
+                resolution=self.resolution_combo.currentText(),
+                codec=self.codec_combo.currentText(),
+                font_family=self.font_combo.currentText(),
+                font_size=self.font_size_spinbox.value(),
+                text_position=self.position_combo.currentText()
+            )
+            
+            self.set_generating_state(True)
+            self.status_label.setText("正在生成视频...")
+            self.status_label.setStyleSheet("color: blue; font-weight: bold;")
+            
+            self.current_thread = self.task_manager.run_video_composition(
+                self.video_composer, request,
+                progress_callback=self.on_progress_updated,
+                finished_callback=self.on_generation_finished,
+                error_callback=self.on_generation_error
+            )
+            
+        except Exception as e:
+            QMessageBox.critical(self, "错误", f"启动视频生成失败: {e}")
+            self.set_generating_state(False)
+    
+    def validate_input(self):
+        """验证输入"""
+        if not self.story_text:
+            QMessageBox.warning(self, "警告", "请先加载故事文本")
+            return False
+        if not self.current_audio_path:
+            QMessageBox.warning(self, "警告", "请选择音频文件")
+            return False
+        if not self.background_images:
+            QMessageBox.warning(self, "警告", "请添加背景图片")
+            return False
+        return True
+    
+    def on_progress_updated(self, progress):
+        """进度更新"""
+        self.progress_bar.setValue(progress)
+    
+    def on_generation_finished(self, result):
+        """生成完成"""
+        self.set_generating_state(False)
+        if result.success:
+            self.current_video_path = result.video_path
+            self.status_label.setText(f"生成完成！时长: {result.duration:.2f}秒")
+            self.status_label.setStyleSheet("color: green; font-weight: bold;")
+            self.play_btn.setEnabled(True)
+            self.save_btn.setEnabled(True)
+            self.video_generated.emit(result.video_path)
+        else:
+            self.status_label.setText(f"生成失败: {result.error_message}")
+            self.status_label.setStyleSheet("color: red; font-weight: bold;")
+            QMessageBox.critical(self, "生成失败", f"视频生成失败：\n{result.error_message}")
+    
+    def on_generation_error(self, error_message):
+        """生成错误"""
+        self.set_generating_state(False)
+        self.status_label.setText(f"错误: {error_message}")
+        self.status_label.setStyleSheet("color: red; font-weight: bold;")
+        QMessageBox.critical(self, "错误", f"视频生成出错：\n{error_message}")
+    
+    def stop_generation(self):
+        """停止生成"""
+        if self.current_thread:
+            self.current_thread.stop()
+            self.current_thread = None
+        self.set_generating_state(False)
+        self.status_label.setText("已停止生成")
+    
+    def set_generating_state(self, generating):
+        """设置生成状态"""
+        self.generate_btn.setEnabled(not generating)
+        self.stop_btn.setEnabled(generating)
+        self.progress_bar.setVisible(generating)
+        if generating:
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(0)
+    
+    def play_video(self):
+        """播放视频"""
+        if self.current_video_path and os.path.exists(self.current_video_path):
+            self.media_player.setSource(QUrl.fromLocalFile(self.current_video_path))
+            self.media_player.play()
+    
+    def save_video(self):
+        """保存视频"""
+        if not self.current_video_path:
+            return
+        
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "保存视频", f"视频_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4", "视频文件 (*.mp4)"
+        )
+        if file_path:
+            import shutil
+            shutil.copy2(self.current_video_path, file_path)
+            QMessageBox.information(self, "成功", "视频已保存成功！")
+            self.video_generated.emit(file_path)
+    
+    def clear_content(self):
+        """清空内容"""
+        self.story_preview.clear()
+        self.story_text = ""
+        self.current_audio_path = ""
+        self.current_video_path = ""
+        self.background_images.clear()
+        self.images_list.clear()
+        self.audio_info_label.setText("未选择音频文件")
+        self.play_btn.setEnabled(False)
+        self.save_btn.setEnabled(False)
+        self.status_label.setText("就绪")
+        self.status_label.setStyleSheet("color: green; font-weight: bold;")
+    
+    def on_config_updated(self):
+        """配置更新"""
+        self.load_config()
+    
+    def set_audio_file(self, audio_path):
+        """设置音频文件"""
+        if os.path.exists(audio_path):
+            self.current_audio_path = audio_path
+            self.audio_info_label.setText(f"文件: {os.path.basename(audio_path)}")
+            self.status_label.setText(f"音频已设置: {os.path.basename(audio_path)}")

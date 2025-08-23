@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "寸止": {
+      "command": "寸止"
+    },
+    "context7": {
+      "timeout": 60,
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"]
+    }
+  }
+}

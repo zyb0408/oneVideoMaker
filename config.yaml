@@ -1,0 +1,151 @@
+# OneWordVideoMaker 配置文件
+# 一键视频生成器配置
+
+# 大模型配置
+llm_providers:
+  deepseek:
+    name: "DeepSeek"
+    api_url: "https://api.deepseek.com/v1/chat/completions"
+    api_key: ""
+    model: "deepseek-chat"
+    enabled: true
+  siliconflow:
+    name: "SiliconFlow"
+    api_url: "https://api.siliconflow.cn/v1/chat/completions"
+    api_key: ""
+    model: "deepseek-ai/deepseek-llm-7b-chat"
+    enabled: true
+  custom:
+    - name: "Custom Provider"
+      api_url: ""
+      api_key: ""
+      model: ""
+      enabled: false
+
+# 当前选择的大模型提供商
+selected_llm_provider: "deepseek"
+
+# TTS配置
+tts_providers:
+  edge_tts:
+    enabled: true
+    voice: "zh-CN-XiaoxiaoNeural"  # 小晓（女声）
+    rate: "+0%"     # 语速: -50% 到 +100%
+    pitch: "+0Hz"   # 音调: -50Hz 到 +50Hz
+    volume: "+0%"   # 音量: -50% 到 +50%
+  gtts:
+    enabled: true
+    lang: "zh-cn"   # 语言代码
+    slow: false     # 是否慢速
+    domain: "com"   # Google域名
+
+# 当前选择的TTS提供商
+selected_tts_provider: "edge_tts"
+
+# 视频配置
+video_settings:
+  resolution: "1080p"        # 1080p, 4K
+  codec: "H.264"             # MP4, H.264, H.265
+  framerate: 30              # 帧率
+  bitrate: "5000k"           # 比特率
+  image_transition_duration: 5.0  # 图片切换间隔（秒）
+  transition_effect: "fade"   # 切换效果: fade, slide, none
+
+# 文字样式配置
+text_style:
+  font_family: "Microsoft YaHei"  # 字体
+  font_size: 32                   # 字号
+  font_color: "#FFFFFF"           # 颜色
+  font_weight: "bold"             # 字重: normal, bold
+  position: "bottom"              # 位置: top, center, bottom, custom
+  position_x: 50                  # 自定义X位置（百分比）
+  position_y: 85                  # 自定义Y位置（百分比）
+  background_color: "#00000080"   # 背景颜色（带透明度）
+  padding: 10                     # 内边距
+  animation: "fade_in"            # 动画效果
+  animation_duration: 1.0         # 动画持续时间（秒）
+
+# 文字动画效果选项
+text_animations:
+  - name: "无动画"
+    value: "none"
+  - name: "淡入"
+    value: "fade_in"
+  - name: "打字机效果"
+    value: "typewriter"
+  - name: "从底部滑入"
+    value: "slide_up"
+  - name: "缩放效果"
+    value: "scale"
+  - name: "闪烁效果"
+    value: "blink"
+
+# 提示词模板
+prompt_templates:
+  children_story: |
+    请写一个适合儿童阅读的温馨故事，要求：
+    1. 内容积极向上，传递正能量
+    2. 语言简单易懂，适合6-12岁儿童
+    3. 情节生动有趣，富有想象力
+    4. 篇幅控制在300-500字
+    5. 包含一定的教育意义
+    
+    故事主题：{theme}
+    
+  sci_fi_story: |
+    请写一个科幻故事，要求：
+    1. 包含未来科技元素
+    2. 情节紧凑，富有想象力
+    3. 探讨科技与人性的关系
+    4. 篇幅控制在500-800字
+    5. 结局可以开放式，引人思考
+    
+    故事背景：{theme}
+    
+  motivational_story: |
+    请写一个励志故事，要求：
+    1. 主人公经历挫折后获得成长
+    2. 传递坚持不懈的精神
+    3. 情节真实可信，贴近生活
+    4. 篇幅控制在400-600字
+    5. 结尾积极向上，给人启发
+    
+    故事方向：{theme}
+
+# 当前选择的提示词模板
+selected_prompt_template: "children_story"
+
+# 历史记录配置
+history:
+  max_records: 100        # 最大记录数
+  auto_save: true         # 是否自动保存
+  save_interval: 300      # 自动保存间隔（秒）
+
+# 应用程序设置
+app_settings:
+  window_width: 1200
+  window_height: 800
+  theme: "light"          # light, dark
+  language: "zh_CN"       # 界面语言
+  auto_check_update: true # 自动检查更新
+
+# 文件路径设置
+file_paths:
+  stories_dir: "src/data/stories"
+  audio_dir: "src/data/audio"
+  videos_dir: "src/data/videos"
+  temp_dir: "temp"
+  logs_dir: "logs"
+
+# 网络设置
+network:
+  timeout: 30             # 请求超时时间（秒）
+  retry_times: 3          # 重试次数
+  proxy: ""               # 代理设置
+
+# 错误处理设置
+error_handling:
+  show_error_dialog: true     # 是否显示错误对话框
+  log_level: "INFO"           # 日志级别: DEBUG, INFO, WARNING, ERROR
+  max_log_size: "10MB"        # 最大日志文件大小
+  log_backup_count: 5         # 日志备份数量
