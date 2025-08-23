@@ -7,14 +7,8 @@ import os
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtWidgets import *
-from PySide6.QtCore import Qt, Signal, QUrl, QTimer
+from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QFont, QColor, QPixmap, QPainter, QPen, QBrush, QImage
-from PySide6.QtMultimedia import QMediaPlayer
-try:
-    from PySide6.QtMultimediaWidgets import QVideoWidget
-except ImportError:
-    # 为了向后兼容，如果无法导入QVideoWidget，使用QWidget作为替代
-    QVideoWidget = QWidget
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -33,18 +27,6 @@ class VideoTab(QWidget, LoggerMixin):
         self.task_manager = task_manager
         self.video_composer = VideoComposer()
         self.current_thread = None
-        
-        # 媒体播放器
-        self.media_player = QMediaPlayer()
-        try:
-            self.video_widget = QVideoWidget()
-            self.media_player.setVideoOutput(self.video_widget)
-            self.video_widget_available = True
-        except Exception as e:
-            # 如果QVideoWidget不可用，使用普通QWidget作为占位符
-            self.logger.warning(f"QVideoWidget不可用，使用占位符: {e}")
-            self.video_widget = QWidget()
-            self.video_widget_available = False
         
         self.current_video_path = ""
         self.current_audio_path = ""
@@ -112,7 +94,7 @@ class VideoTab(QWidget, LoggerMixin):
         right_panel = self.create_preview_panel()
         splitter.addWidget(right_panel)
         
-        splitter.setSizes([500, 700])
+        splitter.setSizes([450, 650])  # 调整分割比例，使界面更紧凑
     
     def create_control_panel(self):
         """创建控制面板"""
@@ -122,6 +104,7 @@ class VideoTab(QWidget, LoggerMixin):
         # 素材输入
         materials_group = QGroupBox("素材输入")
         materials_layout = QVBoxLayout(materials_group)
+        materials_layout.setSpacing(6)  # 减小间距
         
         # 故事文本
         story_layout = QHBoxLayout()
@@ -132,7 +115,7 @@ class VideoTab(QWidget, LoggerMixin):
         materials_layout.addLayout(story_layout)
         
         self.story_preview = QTextEdit()
-        self.story_preview.setMaximumHeight(60)
+        self.story_preview.setMaximumHeight(50)  # 减小高度
         self.story_preview.setPlaceholderText("故事文本预览...")
         materials_layout.addWidget(self.story_preview)
         
@@ -145,6 +128,7 @@ class VideoTab(QWidget, LoggerMixin):
         materials_layout.addLayout(audio_layout)
         
         self.audio_info_label = QLabel("未选择音频文件")
+        self.audio_info_label.setStyleSheet("font-size: 12px; color: #666;")  # 较小字体
         materials_layout.addWidget(self.audio_info_label)
         
         # 背景图片
@@ -172,7 +156,7 @@ class VideoTab(QWidget, LoggerMixin):
         materials_layout.addLayout(preset_images_layout)
         
         self.images_list = QListWidget()
-        self.images_list.setMaximumHeight(80)
+        self.images_list.setMaximumHeight(60)  # 减小高度
         materials_layout.addWidget(self.images_list)
         
         layout.addWidget(materials_group)
@@ -180,6 +164,7 @@ class VideoTab(QWidget, LoggerMixin):
         # 视频设置
         video_group = QGroupBox("视频设置")
         video_layout = QGridLayout(video_group)
+        video_layout.setVerticalSpacing(6)  # 减小垂直间距
         
         video_layout.addWidget(QLabel("分辨率:"), 0, 0)
         self.resolution_combo = QComboBox()
@@ -196,6 +181,7 @@ class VideoTab(QWidget, LoggerMixin):
         # 文字样式
         text_group = QGroupBox("文字样式")
         text_layout = QGridLayout(text_group)
+        text_layout.setVerticalSpacing(6)  # 减小垂直间距
         
         text_layout.addWidget(QLabel("字体:"), 0, 0)
         self.font_combo = QComboBox()
@@ -257,29 +243,25 @@ class VideoTab(QWidget, LoggerMixin):
         layout.addWidget(text_group)
         
         # 操作按钮
+        buttons_layout = QVBoxLayout()
+        buttons_layout.setSpacing(8)  # 减小按钮间距
+        
         self.generate_btn = QPushButton("🎬 生成视频")
-        self.generate_btn.setMinimumHeight(40)
+        self.generate_btn.setMinimumHeight(35)  # 减小按钮高度
         self.generate_btn.clicked.connect(self.generate_video)
-        layout.addWidget(self.generate_btn)
+        buttons_layout.addWidget(self.generate_btn)
         
         self.stop_btn = QPushButton("⏹ 停止生成")
         self.stop_btn.setEnabled(False)
         self.stop_btn.clicked.connect(self.stop_generation)
-        layout.addWidget(self.stop_btn)
+        buttons_layout.addWidget(self.stop_btn)
         
-        # 视频控制
-        control_layout = QHBoxLayout()
-        self.play_btn = QPushButton("▶")
-        self.play_btn.setEnabled(False)
-        self.play_btn.clicked.connect(self.play_video)
-        control_layout.addWidget(self.play_btn)
-        
-        self.save_btn = QPushButton("💾 保存")
+        self.save_btn = QPushButton("💾 保存视频")
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(self.save_video)
-        control_layout.addWidget(self.save_btn)
+        buttons_layout.addWidget(self.save_btn)
         
-        layout.addLayout(control_layout)
+        layout.addLayout(buttons_layout)
         layout.addStretch()
         
         return panel
@@ -288,15 +270,17 @@ class VideoTab(QWidget, LoggerMixin):
         """创建预览面板"""
         panel = QWidget()
         layout = QVBoxLayout(panel)
+        layout.setSpacing(8)  # 减小间距
         
-        # 视频预览
+        # 实时预览
         preview_group = QGroupBox("实时预览")
         preview_layout = QVBoxLayout(preview_group)
+        preview_layout.setSpacing(6)  # 减小间距
         
         # 创建预览标签，用于显示预览图片
         self.preview_label = QLabel()
-        self.preview_label.setMinimumSize(400, 300)
-        self.preview_label.setMaximumSize(800, 600)
+        self.preview_label.setMinimumSize(350, 250)  # 减小最小尺寸
+        self.preview_label.setMaximumSize(700, 500)  # 减小最大尺寸
         self.preview_label.setStyleSheet("border: 1px solid #ccc; background-color: #f0f0f0;")
         self.preview_label.setAlignment(Qt.AlignCenter)
         self.preview_label.setScaledContents(True)
@@ -305,6 +289,8 @@ class VideoTab(QWidget, LoggerMixin):
         
         # 预览控制按钮
         preview_control_layout = QHBoxLayout()
+        preview_control_layout.setSpacing(8)  # 减小间距
+        
         self.update_preview_btn = QPushButton("🔄 刷新预览")
         self.update_preview_btn.clicked.connect(self.update_preview)
         preview_control_layout.addWidget(self.update_preview_btn)
@@ -319,24 +305,6 @@ class VideoTab(QWidget, LoggerMixin):
         
         layout.addWidget(preview_group)
         
-        # 视频播放器（用于播放生成的视频）
-        video_group = QGroupBox("视频播放")
-        video_layout = QVBoxLayout(video_group)
-        
-        self.video_widget.setMinimumSize(400, 200)
-        self.video_widget.setStyleSheet("background-color: black;")
-        
-        if not hasattr(self, 'video_widget_available') or not self.video_widget_available:
-            # 如果视频组件不可用，显示提示信息
-            placeholder_layout = QVBoxLayout(self.video_widget)
-            placeholder_label = QLabel("📺 视频播放不可用\n请安装 PySide6-Addons")
-            placeholder_label.setAlignment(Qt.AlignCenter)
-            placeholder_label.setStyleSheet("color: white; font-size: 14px;")
-            placeholder_layout.addWidget(placeholder_label)
-        
-        video_layout.addWidget(self.video_widget)
-        layout.addWidget(video_group)
-        
         # 进度条
         self.progress_bar = QProgressBar()
         self.progress_bar.setVisible(False)
@@ -344,7 +312,7 @@ class VideoTab(QWidget, LoggerMixin):
         
         # 状态标签
         self.status_label = QLabel("就绪")
-        self.status_label.setStyleSheet("color: green; font-weight: bold;")
+        self.status_label.setStyleSheet("color: green; font-weight: bold; padding: 4px;")
         layout.addWidget(self.status_label)
         
         return panel
@@ -511,10 +479,6 @@ class VideoTab(QWidget, LoggerMixin):
             return False
         return True
     
-    def on_progress_updated(self, progress):
-        """进度更新"""
-        self.progress_bar.setValue(progress)
-    
     def on_generation_finished(self, result):
         """生成完成"""
         self.set_generating_state(False)
@@ -522,13 +486,16 @@ class VideoTab(QWidget, LoggerMixin):
             self.current_video_path = result.video_path
             self.status_label.setText(f"生成完成！时长: {result.duration:.2f}秒")
             self.status_label.setStyleSheet("color: green; font-weight: bold;")
-            self.play_btn.setEnabled(True)
-            self.save_btn.setEnabled(True)
+            self.save_btn.setEnabled(True)  # 只启用保存按钮
             self.video_generated.emit(result.video_path)
         else:
             self.status_label.setText(f"生成失败: {result.error_message}")
             self.status_label.setStyleSheet("color: red; font-weight: bold;")
             QMessageBox.critical(self, "生成失败", f"视频生成失败：\n{result.error_message}")
+    
+    def on_progress_updated(self, progress):
+        """进度更新"""
+        self.progress_bar.setValue(progress)
     
     def on_generation_error(self, error_message):
         """生成错误"""
@@ -553,38 +520,6 @@ class VideoTab(QWidget, LoggerMixin):
         if generating:
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(0)
-    
-    def play_video(self):
-        """播放视频"""
-        if self.current_video_path and os.path.exists(self.current_video_path):
-            if hasattr(self, 'video_widget_available') and self.video_widget_available:
-                try:
-                    self.media_player.setSource(QUrl.fromLocalFile(self.current_video_path))
-                    self.media_player.play()
-                except Exception as e:
-                    self.logger.warning(f"视频播放失败: {e}")
-                    self._open_video_externally()
-            else:
-                # 如果没有QVideoWidget，在外部播放器中打开
-                self._open_video_externally()
-    
-    def _open_video_externally(self):
-        """在外部播放器中打开视频"""
-        try:
-            import subprocess
-            import platform
-            
-            system = platform.system()
-            if system == "Darwin":  # macOS
-                subprocess.run(["open", self.current_video_path])
-            elif system == "Windows":
-                subprocess.run(["start", self.current_video_path], shell=True)
-            else:  # Linux
-                subprocess.run(["xdg-open", self.current_video_path])
-            
-            self.status_label.setText("已在外部播放器中打开视频")
-        except Exception as e:
-            QMessageBox.warning(self, "警告", f"无法打开视频文件: {e}")
     
     def save_video(self):
         """保存视频"""
@@ -618,7 +553,6 @@ class VideoTab(QWidget, LoggerMixin):
         self.background_images.clear()
         self.images_list.clear()
         self.audio_info_label.setText("未选择音频文件")
-        self.play_btn.setEnabled(False)
         self.save_btn.setEnabled(False)
         self.status_label.setText("就绪")
         self.status_label.setStyleSheet("color: green; font-weight: bold;")
