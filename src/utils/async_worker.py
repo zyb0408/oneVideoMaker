@@ -25,13 +25,19 @@ class AsyncWorker(QObject, LoggerMixin):
     
     def cancel(self):
         """取消任务"""
-        with QMutex(self._mutex):
+        self._mutex.lock()
+        try:
             self._is_cancelled = True
+        finally:
+            self._mutex.unlock()
     
     def is_cancelled(self) -> bool:
         """检查是否已被取消"""
-        with QMutex(self._mutex):
+        self._mutex.lock()
+        try:
             return self._is_cancelled
+        finally:
+            self._mutex.unlock()
     
     def run(self):
         """运行任务（子类需要重写此方法）"""
@@ -77,10 +83,11 @@ class StoryGenerationWorker(AsyncWorker):
                 
                 # 创建结果对象
                 from ..core.story_generator import StoryGenerationResult
+                from ..core.config_manager import config_manager
                 from datetime import datetime
                 
-                provider_config = self.story_generator.config_manager.get_current_llm_provider()
-                provider_name = self.story_generator.config_manager.get("selected_llm_provider", "unknown")
+                provider_config = config_manager.get_current_llm_provider()
+                provider_name = config_manager.get("selected_llm_provider", "unknown")
                 model_name = provider_config.get("model", "unknown") if provider_config else "unknown"
                 
                 result = StoryGenerationResult(

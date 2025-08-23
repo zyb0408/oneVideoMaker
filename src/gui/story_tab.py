@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame
 )
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QTextCursor
 
 from ..core.story_generator import StoryGenerator, StoryGenerationRequest
 from ..core.config_manager import config_manager
@@ -296,7 +296,7 @@ class StoryTab(QWidget, LoggerMixin):
     def on_content_received(self, content: str):
         """接收到流式内容"""
         cursor = self.story_output.textCursor()
-        cursor.movePosition(cursor.End)
+        cursor.movePosition(QTextCursor.MoveOperation.End)
         cursor.insertText(content)
         self.story_output.setTextCursor(cursor)
         
