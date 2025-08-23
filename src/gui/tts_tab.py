@@ -520,8 +520,13 @@ class TTSTab(QWidget, LoggerMixin):
     def load_audio(self):
         """加载音频文件"""
         try:
+            # 获取默认音频目录
+            audio_dir = Path(config_manager.get("file_paths.audio_dir", "data/audio"))
+            audio_dir.mkdir(parents=True, exist_ok=True)
+            
             file_path, _ = QFileDialog.getOpenFileName(
-                self, "加载音频", "", 
+                self, "加载音频", 
+                str(audio_dir), 
                 "音频文件 (*.mp3 *.wav *.m4a);;所有文件 (*)"
             )
             
@@ -560,10 +565,14 @@ class TTSTab(QWidget, LoggerMixin):
     def load_from_story(self):
         """从故事文件加载文本"""
         try:
-            stories_dir = Path(config_manager.get("file_paths.stories_dir", "src/data/stories"))
+            # 获取默认故事目录
+            stories_dir = Path(config_manager.get("file_paths.stories_dir", "data/stories"))
+            stories_dir.mkdir(parents=True, exist_ok=True)
             
             file_path, _ = QFileDialog.getOpenFileName(
-                self, "选择故事文件", str(stories_dir), "文本文件 (*.txt);;所有文件 (*)"
+                self, "选择故事文件", 
+                str(stories_dir), 
+                "文本文件 (*.txt);;所有文件 (*)"
             )
             
             if file_path:

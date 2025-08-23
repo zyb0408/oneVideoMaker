@@ -42,6 +42,8 @@ class VideoCompositionRequest:
     text_position_x: int = 50
     text_position_y: int = 85
     background_color: str = "#00000080"
+    background_opacity: float = 0.5  # 背景透明度 0.0-1.0
+    background_enabled: bool = True  # 是否启用文字背景
     padding: int = 10
     animation: str = "fade_in"
     animation_duration: float = 1.0
@@ -416,14 +418,23 @@ class VideoComposer(LoggerMixin):
             y = int(img_height * request.text_position_y / 100) - text_height // 2
         
         # 绘制文字背景
-        if request.background_color and request.background_color != "transparent":
-            bg_color = self._parse_color(request.background_color)
+        if request.background_enabled and request.background_color and request.background_color != "transparent":
+            # 解析背景颜色，支持透明度设置
+            bg_color = self._parse_background_color(request.background_color, request.background_opacity)
             if bg_color:
                 padding = request.padding
-                draw.rectangle(
+                # 创建一个临时图像用于绘制半透明背景
+                overlay = Image.new('RGBA', img.size, (0, 0, 0, 0))
+                overlay_draw = ImageDraw.Draw(overlay)
+                
+                overlay_draw.rectangle(
                     [x - padding, y - padding, x + text_width + padding, y + text_height + padding],
                     fill=bg_color
                 )
+                
+                # 将背景叠加到原图上
+                img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
+                draw = ImageDraw.Draw(img)
         
         # 绘制文字
         text_color = self._parse_color(request.font_color)
@@ -431,44 +442,122 @@ class VideoComposer(LoggerMixin):
         
         return img
     
+    def _get_system_fonts(self) -> List[str]:
+        """
+        获取系统中支持中文的字体路径列表
+        
+        Returns:
+            List[str]: 字体路径列表
+        """
+        import platform
+        
+        system = platform.system()
+        
+        if system == "Darwin":  # macOS
+            return [
+                "/System/Library/Fonts/PingFang.ttc",  # 苹方字体
+                "/System/Library/Fonts/Hiragino Sans GB.ttc",  # 冬青黑体
+                "/System/Library/Fonts/STHeiti Light.ttc",  # 华文黑体
+                "/System/Library/Fonts/Arial Unicode MS.ttf",  # Arial Unicode
+                "/System/Library/Fonts/Helvetica.ttc",  # Helvetica
+                "/Library/Fonts/Arial Unicode MS.ttf",  # 用户安装的Arial Unicode
+            ]
+        elif system == "Windows":  # Windows
+            return [
+                "C:/Windows/Fonts/msyh.ttc",  # 微软雅黑
+                "C:/Windows/Fonts/msyhbd.ttc",  # 微软雅黑粗体
+                "C:/Windows/Fonts/simhei.ttf",  # 黑体
+                "C:/Windows/Fonts/simsun.ttf",  # 宋体
+                "C:/Windows/Fonts/simkai.ttf",  # 楷体
+                "C:/Windows/Fonts/arial.ttf",  # Arial
+                "C:/Windows/Fonts/calibri.ttf",  # Calibri
+            ]
+        else:  # Linux
+            return [
+                "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",  # 文泉驿微米黑
+                "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",  # 文泉驿正黑
+                "/usr/share/fonts/truetype/arphic/uming.ttc",  # AR PL UMing
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",  # DejaVu Sans
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",  # Liberation Sans
+                "/usr/share/fonts/TTF/DejaVuSans.ttf",  # Arch Linux路径
+                "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",  # Noto CJK
+            ]
+    
     def _get_font(self, font_family: str, font_size: int) -> ImageFont.ImageFont:
         """
-        获取字体对象
+        获取字体对象，优先支持中文字体，根据系统自动选择
         
         Args:
-            font_family: 字体名称
+            font_family: 字体名称（将被忽略，自动选择系统字体）
             font_size: 字体大小
             
         Returns:
             ImageFont.ImageFont: 字体对象
         """
         try:
-            # 尝试加载系统字体
-            if os.name == 'nt':  # Windows
-                font_paths = [
-                    f"C:/Windows/Fonts/{font_family}.ttf",
-                    f"C:/Windows/Fonts/{font_family}.ttc",
-                    "C:/Windows/Fonts/msyh.ttc",  # 微软雅黑
-                    "C:/Windows/Fonts/simhei.ttf",  # 黑体
-                ]
-            else:  # Linux/Mac
-                font_paths = [
-                    f"/System/Library/Fonts/{font_family}.ttf",
-                    f"/usr/share/fonts/truetype/{font_family}.ttf",
-                    "/System/Library/Fonts/Helvetica.ttc",
-                    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                ]
+            # 获取系统字体列表
+            system_fonts = self._get_system_fonts()
             
-            for font_path in font_paths:
+            # 尝试加载系统中文字体
+            for font_path in system_fonts:
                 if os.path.exists(font_path):
-                    return ImageFont.truetype(font_path, font_size)
+                    try:
+                        font = ImageFont.truetype(font_path, font_size)
+                        self.logger.info(f"成功加载字体: {font_path}")
+                        return font
+                    except Exception as e:
+                        self.logger.warning(f"字体加载失败 {font_path}: {e}")
+                        continue
             
-            # 如果找不到字体，使用默认字体
+            # 如果所有系统字体都无法加载，尝试使用用户指定的字体名称
+            if font_family and font_family != "Microsoft YaHei":
+                try:
+                    font = ImageFont.truetype(font_family, font_size)
+                    self.logger.info(f"使用用户指定字体: {font_family}")
+                    return font
+                except Exception:
+                    pass
+            
+            # 最后使用默认字体
+            self.logger.warning("未找到合适的中文字体，使用默认字体")
             return ImageFont.load_default()
             
         except Exception as e:
-            self.logger.warning(f"加载字体失败，使用默认字体: {e}")
+            self.logger.error(f"字体加载异常: {e}")
             return ImageFont.load_default()
+    
+    def _parse_background_color(self, color_str: str, opacity: float) -> Optional[Tuple[int, int, int, int]]:
+        """
+        解析背景颜色字符串，支持透明度设置
+        
+        Args:
+            color_str: 颜色字符串（如 #FFFFFF, #000000）
+            opacity: 透明度 0.0-1.0
+            
+        Returns:
+            tuple: RGBA颜色元组
+        """
+        try:
+            if color_str.startswith('#'):
+                color_str = color_str[1:]
+            
+            if len(color_str) >= 6:  # RGB或RGBA
+                r = int(color_str[0:2], 16)
+                g = int(color_str[2:4], 16)
+                b = int(color_str[4:6], 16)
+                
+                # 如果有alpha通道，使用它；否则使用提供的opacity
+                if len(color_str) == 8:
+                    a = int(color_str[6:8], 16)
+                else:
+                    a = int(255 * max(0.0, min(1.0, opacity)))
+                
+                return (r, g, b, a)
+                
+        except ValueError:
+            pass
+        
+        return None
     
     def _parse_color(self, color_str: str) -> Optional[Tuple[int, int, int, int]]:
         """

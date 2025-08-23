@@ -384,8 +384,14 @@ class StoryTab(QWidget, LoggerMixin):
     def load_story(self):
         """加载故事"""
         try:
+            # 获取默认故事目录
+            stories_dir = Path(config_manager.get("file_paths.stories_dir", "data/stories"))
+            stories_dir.mkdir(parents=True, exist_ok=True)
+            
             file_path, _ = QFileDialog.getOpenFileName(
-                self, "加载故事", "", "文本文件 (*.txt);;所有文件 (*)"
+                self, "加载故事", 
+                str(stories_dir), 
+                "文本文件 (*.txt);;所有文件 (*)"
             )
             
             if file_path:

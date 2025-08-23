@@ -2,7 +2,7 @@ app_settings:
   auto_check_update: true
   language: zh_CN
   theme: light
-  window_height: 858
+  window_height: 936
   window_width: 1200
 error_handling:
   log_backup_count: 5
@@ -110,13 +110,15 @@ text_animations:
 text_style:
   animation: fade_in
   animation_duration: 1.0
-  background_color: '#00000080'
+  background_color: '#000000'
+  background_enabled: true
+  background_opacity: 0.5
   font_color: '#FFFFFF'
   font_family: Microsoft YaHei
-  font_size: 32
+  font_size: 12
   font_weight: bold
   padding: 10
-  position: bottom
+  position: center
   position_x: 50
   position_y: 85
 tts_providers:

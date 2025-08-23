@@ -48,9 +48,50 @@ class VideoTab(QWidget, LoggerMixin):
         self.current_audio_path = ""
         self.background_images = []
         self.story_text = ""
+        self.background_color = "#000000"  # 默认背景颜色
         
         self.init_ui()
         self.load_config()
+    
+    def _setup_font_options(self):
+        """根据系统设置字体选项"""
+        import platform
+        
+        system = platform.system()
+        
+        if system == "Darwin":  # macOS
+            font_options = [
+                ("苹方字体 (PingFang)", "PingFang SC"),
+                ("冬青黑体 (Hiragino Sans GB)", "Hiragino Sans GB"),
+                ("华文黑体 (STHeiti)", "STHeiti Light"),
+                ("Arial Unicode MS", "Arial Unicode MS"),
+                ("系统默认字体", "System Default")
+            ]
+        elif system == "Windows":  # Windows
+            font_options = [
+                ("微软雅黑", "Microsoft YaHei"),
+                ("黑体", "SimHei"),
+                ("宋体", "SimSun"),
+                ("楷体", "KaiTi"),
+                ("Arial", "Arial"),
+                ("系统默认字体", "System Default")
+            ]
+        else:  # Linux
+            font_options = [
+                ("文泉驿微米黑", "WenQuanYi Micro Hei"),
+                ("文泉驿正黑", "WenQuanYi Zen Hei"),
+                ("Noto Sans CJK", "Noto Sans CJK SC"),
+                ("DejaVu Sans", "DejaVu Sans"),
+                ("Liberation Sans", "Liberation Sans"),
+                ("系统默认字体", "System Default")
+            ]
+        
+        # 添加字体选项
+        for display_name, font_name in font_options:
+            self.font_combo.addItem(display_name, font_name)
+        
+        # 默认选择系统默认字体
+        self.font_combo.setCurrentText("系统默认字体")
     
     def init_ui(self):
         """初始化用户界面"""
@@ -137,7 +178,8 @@ class VideoTab(QWidget, LoggerMixin):
         
         text_layout.addWidget(QLabel("字体:"), 0, 0)
         self.font_combo = QComboBox()
-        self.font_combo.addItems(["Microsoft YaHei", "SimHei", "Arial"])
+        # 根据系统自动设置字体选项
+        self._setup_font_options()
         text_layout.addWidget(self.font_combo, 0, 1)
         
         text_layout.addWidget(QLabel("字号:"), 1, 0)
@@ -151,6 +193,34 @@ class VideoTab(QWidget, LoggerMixin):
         self.position_combo.addItems(["top", "center", "bottom"])
         self.position_combo.setCurrentText("bottom")
         text_layout.addWidget(self.position_combo, 2, 1)
+        
+        # 文字背景设置
+        text_layout.addWidget(QLabel("背景颜色:"), 3, 0)
+        background_layout = QHBoxLayout()
+        self.background_color_btn = QPushButton("#000000")
+        self.background_color_btn.setMaximumWidth(80)
+        self.background_color_btn.setStyleSheet("background-color: #000000; color: white;")
+        self.background_color_btn.clicked.connect(self.choose_background_color)
+        background_layout.addWidget(self.background_color_btn)
+        
+        self.background_enabled_cb = QCheckBox("启用背景")
+        self.background_enabled_cb.setChecked(True)
+        background_layout.addWidget(self.background_enabled_cb)
+        background_layout.addStretch()
+        text_layout.addLayout(background_layout, 3, 1)
+        
+        text_layout.addWidget(QLabel("背景透明度:"), 4, 0)
+        opacity_layout = QHBoxLayout()
+        self.background_opacity_slider = QSlider(Qt.Horizontal)
+        self.background_opacity_slider.setRange(0, 100)
+        self.background_opacity_slider.setValue(50)
+        self.background_opacity_slider.valueChanged.connect(self.on_opacity_changed)
+        opacity_layout.addWidget(self.background_opacity_slider)
+        
+        self.opacity_label = QLabel("50%")
+        self.opacity_label.setMinimumWidth(40)
+        opacity_layout.addWidget(self.opacity_label)
+        text_layout.addLayout(opacity_layout, 4, 1)
         
         layout.addWidget(text_group)
         
@@ -226,16 +296,51 @@ class VideoTab(QWidget, LoggerMixin):
             self.codec_combo.setCurrentText(video_settings.get("codec", "H.264"))
             
             text_style = config_manager.get_text_style()
-            self.font_combo.setCurrentText(text_style.get("font_family", "Microsoft YaHei"))
+            # 根据配置中的字体设置对应的选项
+            font_family = text_style.get("font_family", "System Default")
+            
+            # 尝试在下拉框中找到对应的字体
+            for i in range(self.font_combo.count()):
+                if self.font_combo.itemData(i) == font_family:
+                    self.font_combo.setCurrentIndex(i)
+                    break
+            else:
+                # 如果找不到，使用默认字体
+                for i in range(self.font_combo.count()):
+                    if self.font_combo.itemData(i) == "System Default":
+                        self.font_combo.setCurrentIndex(i)
+                        break
+            
             self.font_size_spinbox.setValue(text_style.get("font_size", 32))
             self.position_combo.setCurrentText(text_style.get("position", "bottom"))
+            
+            # 加载背景颜色设置
+            bg_color = text_style.get("background_color", "#000000")
+            if bg_color.startswith('#') and len(bg_color) == 9:  # 如果包含透明度
+                bg_color = bg_color[:7]  # 只取RGB部分
+            self.background_color = bg_color
+            self.background_color_btn.setText(bg_color)
+            self.background_color_btn.setStyleSheet(f"background-color: {bg_color}; color: white;")
+            
+            self.background_enabled_cb.setChecked(text_style.get("background_enabled", True))
+            opacity = int(text_style.get("background_opacity", 0.5) * 100)
+            self.background_opacity_slider.setValue(opacity)
+            self.opacity_label.setText(f"{opacity}%")
             
         except Exception as e:
             self.logger.error(f"加载配置失败: {e}")
     
     def load_story(self):
         """加载故事"""
-        file_path, _ = QFileDialog.getOpenFileName(self, "选择故事文件", "", "文本文件 (*.txt)")
+        # 获取默认故事目录
+        stories_dir = Path(config_manager.get("file_paths.stories_dir", "data/stories"))
+        stories_dir.mkdir(parents=True, exist_ok=True)
+        
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "选择故事文件", 
+            str(stories_dir), 
+            "文本文件 (*.txt)"
+        )
         if file_path:
             with open(file_path, 'r', encoding='utf-8') as f:
                 content = f.read()
@@ -251,7 +356,15 @@ class VideoTab(QWidget, LoggerMixin):
     
     def load_audio(self):
         """加载音频"""
-        file_path, _ = QFileDialog.getOpenFileName(self, "选择音频文件", "", "音频文件 (*.mp3 *.wav)")
+        # 获取默认音频目录
+        audio_dir = Path(config_manager.get("file_paths.audio_dir", "data/audio"))
+        audio_dir.mkdir(parents=True, exist_ok=True)
+        
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "选择音频文件", 
+            str(audio_dir), 
+            "音频文件 (*.mp3 *.wav)"
+        )
         if file_path:
             self.current_audio_path = file_path
             self.audio_info_label.setText(f"文件: {os.path.basename(file_path)}")
@@ -259,7 +372,15 @@ class VideoTab(QWidget, LoggerMixin):
     
     def add_images(self):
         """添加图片"""
-        file_paths, _ = QFileDialog.getOpenFileNames(self, "选择背景图片", "", "图片文件 (*.png *.jpg *.jpeg)")
+        # 获取默认图片目录
+        images_dir = Path(config_manager.get("file_paths.images_dir", "data/images"))
+        images_dir.mkdir(parents=True, exist_ok=True)
+        
+        file_paths, _ = QFileDialog.getOpenFileNames(
+            self, "选择背景图片", 
+            str(images_dir), 
+            "图片文件 (*.png *.jpg *.jpeg)"
+        )
         if file_paths:
             self.background_images.extend(file_paths)
             self.images_list.clear()
@@ -279,9 +400,12 @@ class VideoTab(QWidget, LoggerMixin):
                 background_images=self.background_images,
                 resolution=self.resolution_combo.currentText(),
                 codec=self.codec_combo.currentText(),
-                font_family=self.font_combo.currentText(),
+                font_family=self.font_combo.currentData() or "System Default",
                 font_size=self.font_size_spinbox.value(),
-                text_position=self.position_combo.currentText()
+                text_position=self.position_combo.currentText(),
+                background_color=self.background_color,
+                background_opacity=self.background_opacity_slider.value() / 100.0,
+                background_enabled=self.background_enabled_cb.isChecked()
             )
             
             self.set_generating_state(True)
@@ -392,8 +516,17 @@ class VideoTab(QWidget, LoggerMixin):
         if not self.current_video_path:
             return
         
+        # 获取默认视频目录
+        videos_dir = Path(config_manager.get("file_paths.videos_dir", "data/videos"))
+        videos_dir.mkdir(parents=True, exist_ok=True)
+        
+        default_name = f"视频_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4"
+        default_path = str(videos_dir / default_name)
+        
         file_path, _ = QFileDialog.getSaveFileName(
-            self, "保存视频", f"视频_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4", "视频文件 (*.mp4)"
+            self, "保存视频", 
+            default_path, 
+            "视频文件 (*.mp4)"
         )
         if file_path:
             import shutil
@@ -418,6 +551,20 @@ class VideoTab(QWidget, LoggerMixin):
     def on_config_updated(self):
         """配置更新"""
         self.load_config()
+    
+    def choose_background_color(self):
+        """选择背景颜色"""
+        from PySide6.QtWidgets import QColorDialog
+        
+        color = QColorDialog.getColor(QColor(self.background_color), self, "选择背景颜色")
+        if color.isValid():
+            self.background_color = color.name()
+            self.background_color_btn.setText(self.background_color)
+            self.background_color_btn.setStyleSheet(f"background-color: {self.background_color}; color: white;")
+    
+    def on_opacity_changed(self, value):
+        """透明度滑块变化"""
+        self.opacity_label.setText(f"{value}%")
     
     def set_audio_file(self, audio_path):
         """设置音频文件"""
