@@ -10,11 +10,11 @@ error_handling:
   max_log_size: 10MB
   show_error_dialog: true
 file_paths:
-  audio_dir: src/data/audio
+  audio_dir: data/audio
   logs_dir: logs
-  stories_dir: src/data/stories
+  stories_dir: data/stories
   temp_dir: temp
-  videos_dir: src/data/videos
+  videos_dir: data/videos
 history:
   auto_save: true
   max_records: 100

@@ -633,13 +633,9 @@ class TTSTab(QWidget, LoggerMixin):
     
     def set_story_text(self, story_text: str, file_path: str = ""):
         """设置故事文本（供其他选项卡调用）"""
-        #打印story_text
-        self.logger.info(f"设置故事文本: {story_text}")
         # 移除HTML标签，只保留纯文本内容
         clean_text = self.remove_html_tags(story_text)
         self.text_input.setPlainText(clean_text)
-        # 再次打印story_text
-        self.logger.info(f"再次打印故事文本: {clean_text}")
         
         if file_path:
             self.status_label.setText(f"已从故事加载: {os.path.basename(file_path)}")

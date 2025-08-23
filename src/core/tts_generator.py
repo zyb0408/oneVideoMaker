@@ -148,15 +148,16 @@ class EdgeTTSProvider(TTSProvider, LoggerMixin):
         Returns:
             str: SSML格式文本
         """
-        return f"""
-        <speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-CN">
-            <voice name="{voice}">
-                <prosody rate="{rate}" pitch="{pitch}" volume="{volume}">
-                    {text}
-                </prosody>
-            </voice>
-        </speak>
-        """.strip()
+        return f"""{text}""".strip()
+        # return f"""
+        # <speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-CN">
+        #     <voice name="{voice}">
+        #         <prosody rate="{rate}" pitch="{pitch}" volume="{volume}">
+        #             {text}
+        #         </prosody>
+        #     </voice>
+        # </speak>
+        # """.strip()
     
     def _get_audio_duration(self, audio_path: str) -> float:
         """获取音频时长"""
