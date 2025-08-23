@@ -58,8 +58,21 @@
 - FFmpeg（用于视频处理）
 
 ### 2. 安装依赖
+
+#### 使用uv包管理器（推荐）
+```bash
+# 如果您正在使用uv
+uv add PySide6 PySide6-Addons ffmpeg-python requests PyYAML pydub edge-tts gTTS aiohttp Pillow
+```
+
+#### 使用pip
 ```bash
 pip install -r requirements.txt
+```
+
+#### 自动安装脚本
+```bash
+python install.py
 ```
 
 ### 3. 安装FFmpeg
@@ -80,8 +93,21 @@ sudo apt install ffmpeg
 ## 🚀 快速开始
 
 ### 1. 运行程序
+
+#### 使用uv
+```bash
+uv run python main.py
+```
+
+#### 使用标准Python
 ```bash
 python main.py
+```
+
+#### 快速测试
+```bash
+# 测试所有模块是否正常
+uv run python quick_test.py
 ```
 
 ### 2. 配置设置

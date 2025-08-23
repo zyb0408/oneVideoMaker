@@ -348,6 +348,7 @@ dependencies = [
     { name = "pillow" },
     { name = "pydub" },
     { name = "pyside6" },
+    { name = "pyside6-addons" },
     { name = "pyyaml" },
     { name = "requests" },
 ]
@@ -361,6 +362,7 @@ requires-dist = [
     { name = "pillow", specifier = ">=11.3.0" },
     { name = "pydub", specifier = ">=0.25.1" },
     { name = "pyside6", specifier = ">=6.6.0" },
+    { name = "pyside6-addons", specifier = ">=6.9.1" },
     { name = "pyyaml", specifier = ">=6.0.1" },
     { name = "requests", specifier = ">=2.31.0" },
 ]

@@ -9,7 +9,12 @@ from pathlib import Path
 from PySide6.QtWidgets import *
 from PySide6.QtCore import Qt, Signal, QUrl
 from PySide6.QtGui import QFont, QColor
-from PySide6.QtMultimedia import QMediaPlayer, QVideoWidget
+from PySide6.QtMultimedia import QMediaPlayer
+try:
+    from PySide6.QtMultimediaWidgets import QVideoWidget
+except ImportError:
+    # 为了向后兼容，如果无法导入QVideoWidget，使用QWidget作为替代
+    QVideoWidget = QWidget
 
 from ..core.video_composer import VideoComposer, VideoCompositionRequest
 from ..core.config_manager import config_manager
@@ -29,8 +34,15 @@ class VideoTab(QWidget, LoggerMixin):
         
         # 媒体播放器
         self.media_player = QMediaPlayer()
-        self.video_widget = QVideoWidget()
-        self.media_player.setVideoOutput(self.video_widget)
+        try:
+            self.video_widget = QVideoWidget()
+            self.media_player.setVideoOutput(self.video_widget)
+            self.video_widget_available = True
+        except Exception as e:
+            # 如果QVideoWidget不可用，使用普通QWidget作为占位符
+            self.logger.warning(f"QVideoWidget不可用，使用占位符: {e}")
+            self.video_widget = QWidget()
+            self.video_widget_available = False
         
         self.current_video_path = ""
         self.current_audio_path = ""
@@ -181,6 +193,15 @@ class VideoTab(QWidget, LoggerMixin):
         
         self.video_widget.setMinimumSize(400, 300)
         self.video_widget.setStyleSheet("background-color: black;")
+        
+        if not hasattr(self, 'video_widget_available') or not self.video_widget_available:
+            # 如果视频组件不可用，显示提示信息
+            placeholder_layout = QVBoxLayout(self.video_widget)
+            placeholder_label = QLabel("📺 视频预览不可用\n请安装 PySide6-Addons")
+            placeholder_label.setAlignment(Qt.AlignCenter)
+            placeholder_label.setStyleSheet("color: white; font-size: 14px;")
+            placeholder_layout.addWidget(placeholder_label)
+        
         preview_layout.addWidget(self.video_widget)
         
         layout.addWidget(preview_group)
@@ -337,8 +358,34 @@ class VideoTab(QWidget, LoggerMixin):
     def play_video(self):
         """播放视频"""
         if self.current_video_path and os.path.exists(self.current_video_path):
-            self.media_player.setSource(QUrl.fromLocalFile(self.current_video_path))
-            self.media_player.play()
+            if hasattr(self, 'video_widget_available') and self.video_widget_available:
+                try:
+                    self.media_player.setSource(QUrl.fromLocalFile(self.current_video_path))
+                    self.media_player.play()
+                except Exception as e:
+                    self.logger.warning(f"视频播放失败: {e}")
+                    self._open_video_externally()
+            else:
+                # 如果没有QVideoWidget，在外部播放器中打开
+                self._open_video_externally()
+    
+    def _open_video_externally(self):
+        """在外部播放器中打开视频"""
+        try:
+            import subprocess
+            import platform
+            
+            system = platform.system()
+            if system == "Darwin":  # macOS
+                subprocess.run(["open", self.current_video_path])
+            elif system == "Windows":
+                subprocess.run(["start", self.current_video_path], shell=True)
+            else:  # Linux
+                subprocess.run(["xdg-open", self.current_video_path])
+            
+            self.status_label.setText("已在外部播放器中打开视频")
+        except Exception as e:
+            QMessageBox.warning(self, "警告", f"无法打开视频文件: {e}")
     
     def save_video(self):
         """保存视频"""
