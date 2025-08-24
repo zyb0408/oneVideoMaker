@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon
 
-from .story_tab import StoryTab
+# from .story_tab import StoryTab  # 故事生成选项卡已隐藏
 from .tts_tab import TTSTab
 from .video_tab import VideoTab
 from .config_tab import ConfigTab
@@ -77,9 +77,9 @@ class MainWindow(QMainWindow, LoggerMixin):
     
     def create_tabs(self):
         """创建选项卡"""
-        # 故事生成选项卡
-        self.story_tab = StoryTab(self.task_manager, self)
-        self.tab_widget.addTab(self.story_tab, "📝 故事生成")
+        # 故事生成选项卡（已隐藏）
+        # self.story_tab = StoryTab(self.task_manager, self)
+        # self.tab_widget.addTab(self.story_tab, "📝 故事生成")
         
         # TTS生成选项卡
         self.tts_tab = TTSTab(self.task_manager, self)
@@ -98,8 +98,8 @@ class MainWindow(QMainWindow, LoggerMixin):
     
     def connect_tab_signals(self):
         """连接选项卡之间的信号"""
-        # 故事生成完成后，可以传递到TTS选项卡
-        self.story_tab.story_generated.connect(self.tts_tab.set_story_text)
+        # 故事生成完成后，可以传递到TTS选项卡（已隐藏）
+        # self.story_tab.story_generated.connect(self.tts_tab.set_story_text)
         
         # TTS生成完成后，可以传递到视频选项卡
         self.tts_tab.audio_generated.connect(self.video_tab.set_audio_file)
@@ -269,7 +269,7 @@ class MainWindow(QMainWindow, LoggerMixin):
             self.task_manager.cancel_all_tasks()
             
             # 清空各个选项卡的内容
-            self.story_tab.clear_content()
+            # self.story_tab.clear_content()  # 故事生成选项卡已隐藏
             self.tts_tab.clear_content()
             self.video_tab.clear_content()
             
@@ -381,7 +381,7 @@ class MainWindow(QMainWindow, LoggerMixin):
         self.show_status_message("配置已更新")
         
         # 通知各个选项卡配置已更新
-        self.story_tab.on_config_updated()
+        # self.story_tab.on_config_updated()  # 故事生成选项卡已隐藏
         self.tts_tab.on_config_updated()
         self.video_tab.on_config_updated()
     
