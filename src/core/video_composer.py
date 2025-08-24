@@ -656,14 +656,17 @@ class VideoComposer(LoggerMixin):
         if not text.strip():
             return img
         
-        draw = ImageDraw.Draw(img)
-        
         # 加载字体
         font = self._get_font(request.font_family, request.font_size)
         
         # 获取图片尺寸
         img_width, img_height = img.size
         
+        # 如果是打字机效果，使用字幕区域限制
+        if request.animation == "typewriter":
+            return self._add_typewriter_text_to_image(img, text, request, font)
+        
+        # 其他情况使用原有逻辑
         # 计算可用文本区域（考虑内边距）
         text_area_width = img_width - 2 * request.padding
         text_area_height = img_height - 2 * request.padding
@@ -689,6 +692,122 @@ class VideoComposer(LoggerMixin):
                 self._draw_auto_scaled_text(img, text, request, text_area_width, text_area_height)
         
         return img
+    
+    def _add_typewriter_text_to_image(
+        self, 
+        img: Image.Image, 
+        text: str, 
+        request: VideoCompositionRequest,
+        font
+    ) -> Image.Image:
+        """
+        为打字机效果添加文字，在指定区域内显示和滚动
+        
+        Args:
+            img: 背景图片
+            text: 要添加的文字
+            request: 合成请求
+            font: 字体对象
+            
+        Returns:
+            Image.Image: 带文字的图片
+        """
+        if not text.strip():
+            return img
+        
+        # 获取图片尺寸
+        img_width, img_height = img.size
+        
+        # 计算字幕显示区域
+        subtitle_top = int(img_height * request.subtitle_area_top / 100)
+        subtitle_bottom = int(img_height * request.subtitle_area_bottom / 100)
+        subtitle_height = subtitle_bottom - subtitle_top
+        
+        if subtitle_height <= 0:
+            return img
+        
+        # 计算可用文本区域宽度（考虑内边距）
+        text_area_width = img_width - 2 * request.padding
+        
+        # 将文本按宽度进行换行处理
+        wrapped_lines = self._wrap_text(text, font, text_area_width)
+        
+        # 计算所有文本的总高度
+        base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
+        line_height = base_line_height + request.line_spacing
+        total_text_height = len(wrapped_lines) * line_height
+        
+        # 决定文本显示策略
+        if total_text_height <= subtitle_height:
+            # 文本能完全显示在字幕区域内，使用静态显示
+            self._draw_typewriter_static_text(img, wrapped_lines, font, request, subtitle_top, subtitle_height)
+        else:
+            # 文本过长，在字幕区域内使用滚动显示
+            # 计算需要滚动的距离，显示最后几行文字
+            scroll_offset = max(0, total_text_height - subtitle_height)
+            self._draw_scrolling_text(
+                img, wrapped_lines, font, request, 
+                text_area_width, subtitle_height, scroll_offset
+            )
+        
+        return img
+    
+    def _draw_typewriter_static_text(
+        self, 
+        img: Image.Image, 
+        lines: List[str], 
+        font, 
+        request: VideoCompositionRequest,
+        subtitle_top: int,
+        subtitle_height: int
+    ):
+        """
+        在字幕区域内绘制静态文本（适用于打字机效果）
+        
+        Args:
+            img: 图片对象
+            lines: 文字行列表
+            font: 字体对象
+            request: 视频合成请求
+            subtitle_top: 字幕区域顶部位置
+            subtitle_height: 字幕区域高度
+        """
+        # 创建字幕区域的遮罩
+        subtitle_mask = Image.new('RGBA', (img.width, subtitle_height), (0, 0, 0, 0))
+        subtitle_draw = ImageDraw.Draw(subtitle_mask)
+        
+        # 使用可配置的行间距
+        base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
+        line_height = base_line_height + request.line_spacing
+        total_text_height = len(lines) * line_height
+        
+        # 在字幕区域内居中显示
+        start_y = (subtitle_height - total_text_height) // 2
+        
+        # 绘制每一行
+        for i, line in enumerate(lines):
+            if not line.strip():
+                continue
+            
+            y = start_y + i * line_height
+            
+            # 确保在字幕区域内
+            if y >= 0 and y + line_height <= subtitle_height:
+                # 计算 X 坐标（水平居中）
+                bbox = font.getbbox(line)
+                line_width = bbox[2] - bbox[0]
+                x = (img.width - line_width) // 2
+                
+                # 绘制文字背景（如果启用）
+                if request.background_enabled and request.background_color and request.background_color != "transparent":
+                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, line_height, request)
+                
+                # 绘制文字
+                text_color = self._parse_color(request.font_color)
+                subtitle_draw.text((x, y), line, font=font, fill=text_color)
+        
+        # 将字幕区域粘贴到原图的指定位置
+        img.paste(subtitle_mask, (0, subtitle_top), subtitle_mask)
     
     def _wrap_text(self, text: str, font, max_width: int) -> List[str]:
         """
