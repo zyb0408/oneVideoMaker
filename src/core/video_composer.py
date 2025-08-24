@@ -742,13 +742,8 @@ class VideoComposer(LoggerMixin):
             # 文本能完全显示在字幕区域内，使用静态显示
             self._draw_typewriter_static_text(img, wrapped_lines, font, request, subtitle_top, subtitle_height)
         else:
-            # 文本过长，在字幕区域内使用滚动显示
-            # 计算需要滚动的距离，显示最后几行文字
-            scroll_offset = max(0, total_text_height - subtitle_height)
-            self._draw_scrolling_text(
-                img, wrapped_lines, font, request, 
-                text_area_width, subtitle_height, scroll_offset
-            )
+            # 文本过长，使用打字机滚动显示（保持字体大小，仅显示最后几行）
+            self._draw_typewriter_scrolling_text(img, wrapped_lines, font, request, subtitle_top, subtitle_height, total_text_height)
         
         return img
     
@@ -805,6 +800,94 @@ class VideoComposer(LoggerMixin):
                 # 绘制文字
                 text_color = self._parse_color(request.font_color)
                 subtitle_draw.text((x, y), line, font=font, fill=text_color)
+        
+        # 将字幕区域粘贴到原图的指定位置
+        img.paste(subtitle_mask, (0, subtitle_top), subtitle_mask)
+    
+    def _draw_typewriter_scrolling_text(
+        self, 
+        img: Image.Image, 
+        lines: List[str], 
+        font, 
+        request: VideoCompositionRequest,
+        subtitle_top: int,
+        subtitle_height: int,
+        total_text_height: int
+    ):
+        """
+        为打字机效果绘制滚动文本（保持字体大小，智能显示最后几行）
+        
+        Args:
+            img: 图片对象
+            lines: 文字行列表
+            font: 字体对象
+            request: 视频合成请求
+            subtitle_top: 字幕区域顶部位置
+            subtitle_height: 字幕区域高度
+            total_text_height: 总文本高度
+        """
+        # 创建字幕区域的遮罩
+        subtitle_mask = Image.new('RGBA', (img.width, subtitle_height), (0, 0, 0, 0))
+        subtitle_draw = ImageDraw.Draw(subtitle_mask)
+        
+        # 使用可配置的行间距
+        base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
+        line_height = base_line_height + request.line_spacing
+        
+        # 计算能显示的最大行数
+        max_visible_lines = subtitle_height // line_height
+        
+        # 如果所有文本都能显示，则不需要滚动
+        if len(lines) <= max_visible_lines:
+            # 直接在区域内居中显示所有文本
+            actual_text_height = len(lines) * line_height
+            start_y = (subtitle_height - actual_text_height) // 2
+            
+            for i, line in enumerate(lines):
+                if not line.strip():
+                    continue
+                
+                y = start_y + i * line_height
+                
+                # 计算 X 坐标（水平居中）
+                bbox = font.getbbox(line)
+                line_width = bbox[2] - bbox[0]
+                x = (img.width - line_width) // 2
+                
+                # 绘制文字背景（如果启用）
+                if request.background_enabled and request.background_color and request.background_color != "transparent":
+                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, line_height, request)
+                
+                # 绘制文字
+                text_color = self._parse_color(request.font_color)
+                subtitle_draw.text((x, y), line, font=font, fill=text_color)
+        else:
+            # 文本过长，显示最后几行（最新的文本）
+            # 计算显示范围：从最后一行往前数 max_visible_lines 行
+            start_line_idx = max(0, len(lines) - max_visible_lines)
+            visible_lines = lines[start_line_idx:]
+            
+            # 在字幕区域内从顶部开始显示
+            for i, line in enumerate(visible_lines):
+                if not line.strip():
+                    continue
+                
+                y = i * line_height
+                
+                # 确保在字幕区域内
+                if y + line_height <= subtitle_height:
+                    # 计算 X 坐标（水平居中）
+                    bbox = font.getbbox(line)
+                    line_width = bbox[2] - bbox[0]
+                    x = (img.width - line_width) // 2
+                    
+                    # 绘制文字背景（如果启用）
+                    if request.background_enabled and request.background_color and request.background_color != "transparent":
+                        self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, line_height, request)
+                    
+                    # 绘制文字
+                    text_color = self._parse_color(request.font_color)
+                    subtitle_draw.text((x, y), line, font=font, fill=text_color)
         
         # 将字幕区域粘贴到原图的指定位置
         img.paste(subtitle_mask, (0, subtitle_top), subtitle_mask)
