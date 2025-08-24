@@ -1,0 +1,17 @@
+# OneWordVideoMaker 依赖包
+# 从 pyproject.toml 生成，用于 PyInstaller 打包
+
+aiohttp>=3.9.0
+edge-tts>=6.1.0
+ffmpeg-python>=0.2.0
+gtts>=2.4.0
+moviepy>=2.2.1
+pillow>=11.3.0
+pydub>=0.25.1
+pyside6>=6.6.0
+pyside6-addons>=6.9.1
+pyyaml>=6.0.1
+requests>=2.31.0
+
+# 打包工具
+pyinstaller>=5.0.0

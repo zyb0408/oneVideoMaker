@@ -20,6 +20,12 @@ from src.utils.logger import setup_logger
 
 def main():
     """主程序入口"""
+    # 设置正确的工作目录（解决App包启动时路径问题）
+    if getattr(sys, 'frozen', False):
+        # 打包后的应用
+        app_dir = Path(sys.executable).parent
+        os.chdir(app_dir)
+    
     # 设置应用程序信息
     app = QApplication(sys.argv)
     app.setApplicationName("一键视频生成器")

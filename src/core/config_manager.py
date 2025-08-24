@@ -4,6 +4,7 @@
 """
 
 import os
+import sys
 import yaml
 import logging
 from pathlib import Path
@@ -21,7 +22,31 @@ class ConfigManager:
         Args:
             config_file: 配置文件路径
         """
-        self.config_file = Path(config_file)
+        # 获取应用程序所在目录
+        if getattr(sys, 'frozen', False):
+            # 打包后的应用
+            app_dir = Path(sys.executable).parent
+        else:
+            # 开发环境
+            app_dir = Path(__file__).parent.parent.parent
+        
+        # 尝试多个可能的配置文件位置
+        possible_paths = [
+            app_dir / config_file,  # 应用目录
+            Path.cwd() / config_file,  # 当前工作目录
+            Path(config_file),  # 相对路径
+        ]
+        
+        self.config_file = None
+        for path in possible_paths:
+            if path.exists():
+                self.config_file = path
+                break
+        
+        # 如果都不存在，使用第一个路径作为默认
+        if self.config_file is None:
+            self.config_file = possible_paths[0]
+        
         self.config_data: Dict[str, Any] = {}
         self.logger = logging.getLogger(__name__)
         
