@@ -776,6 +776,9 @@ class VideoComposer(LoggerMixin):
         line_height = base_line_height + request.line_spacing
         total_text_height = len(lines) * line_height
         
+        # 添加调试日志
+        self.logger.info(f"打字机静态文本 - 基础行高: {base_line_height}px, 行间距: {request.line_spacing}px, 实际行高: {line_height}px")
+        
         # 在字幕区域内居中显示
         start_y = (subtitle_height - total_text_height) // 2
         
