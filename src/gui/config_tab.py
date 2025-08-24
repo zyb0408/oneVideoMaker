@@ -31,30 +31,30 @@ class ConfigTab(QWidget, LoggerMixin):
         scroll_widget = QWidget()
         scroll_layout = QVBoxLayout(scroll_widget)
         
-        # 大模型配置
-        llm_group = QGroupBox("大模型配置")
-        llm_layout = QGridLayout(llm_group)
+        # # 大模型配置
+        # llm_group = QGroupBox("大模型配置")
+        # llm_layout = QGridLayout(llm_group)
         
-        llm_layout.addWidget(QLabel("提供商:"), 0, 0)
-        self.llm_provider_combo = QComboBox()
-        self.llm_provider_combo.addItems(["DeepSeek", "SiliconFlow", "自定义"])
-        self.llm_provider_combo.currentTextChanged.connect(self.on_llm_provider_changed)
-        llm_layout.addWidget(self.llm_provider_combo, 0, 1)
+        # llm_layout.addWidget(QLabel("提供商:"), 0, 0)
+        # self.llm_provider_combo = QComboBox()
+        # self.llm_provider_combo.addItems(["DeepSeek", "SiliconFlow", "自定义"])
+        # self.llm_provider_combo.currentTextChanged.connect(self.on_llm_provider_changed)
+        # llm_layout.addWidget(self.llm_provider_combo, 0, 1)
         
-        llm_layout.addWidget(QLabel("API URL:"), 1, 0)
-        self.llm_api_url_edit = QLineEdit()
-        llm_layout.addWidget(self.llm_api_url_edit, 1, 1)
+        # llm_layout.addWidget(QLabel("API URL:"), 1, 0)
+        # self.llm_api_url_edit = QLineEdit()
+        # llm_layout.addWidget(self.llm_api_url_edit, 1, 1)
         
-        llm_layout.addWidget(QLabel("API Key:"), 2, 0)
-        self.llm_api_key_edit = QLineEdit()
-        self.llm_api_key_edit.setEchoMode(QLineEdit.Password)
-        llm_layout.addWidget(self.llm_api_key_edit, 2, 1)
+        # llm_layout.addWidget(QLabel("API Key:"), 2, 0)
+        # self.llm_api_key_edit = QLineEdit()
+        # self.llm_api_key_edit.setEchoMode(QLineEdit.Password)
+        # llm_layout.addWidget(self.llm_api_key_edit, 2, 1)
         
-        llm_layout.addWidget(QLabel("模型名称:"), 3, 0)
-        self.llm_model_edit = QLineEdit()
-        llm_layout.addWidget(self.llm_model_edit, 3, 1)
+        # llm_layout.addWidget(QLabel("模型名称:"), 3, 0)
+        # self.llm_model_edit = QLineEdit()
+        # llm_layout.addWidget(self.llm_model_edit, 3, 1)
         
-        scroll_layout.addWidget(llm_group)
+        # scroll_layout.addWidget(llm_group)
         
         # TTS配置
         tts_group = QGroupBox("TTS配置")
@@ -138,8 +138,8 @@ class ConfigTab(QWidget, LoggerMixin):
         
         text_layout.addWidget(QLabel("默认字号:"), 1, 0)
         self.text_size_spinbox = QSpinBox()
-        self.text_size_spinbox.setRange(12, 72)
-        self.text_size_spinbox.setValue(32)
+        self.text_size_spinbox.setRange(12, 150)
+        self.text_size_spinbox.setValue(60)
         text_layout.addWidget(self.text_size_spinbox, 1, 1)
         
         text_layout.addWidget(QLabel("默认位置:"), 2, 0)
@@ -158,16 +158,16 @@ class ConfigTab(QWidget, LoggerMixin):
         
         scroll_layout.addWidget(text_group)
         
-        # 提示词模板配置
-        template_group = QGroupBox("提示词模板")
-        template_layout = QVBoxLayout(template_group)
+        # # 提示词模板配置
+        # template_group = QGroupBox("提示词模板")
+        # template_layout = QVBoxLayout(template_group)
         
-        template_layout.addWidget(QLabel("选择默认模板:"))
-        self.template_combo = QComboBox()
-        self.template_combo.addItems(["儿童故事", "科幻故事", "励志故事"])
-        template_layout.addWidget(self.template_combo)
+        # template_layout.addWidget(QLabel("选择默认模板:"))
+        # self.template_combo = QComboBox()
+        # self.template_combo.addItems(["儿童故事", "科幻故事", "励志故事"])
+        # template_layout.addWidget(self.template_combo)
         
-        scroll_layout.addWidget(template_group)
+        # scroll_layout.addWidget(template_group)
         
         # 设置滚动区域
         scroll.setWidget(scroll_widget)
@@ -185,9 +185,9 @@ class ConfigTab(QWidget, LoggerMixin):
         self.reset_btn.clicked.connect(self.reset_config)
         buttons_layout.addWidget(self.reset_btn)
         
-        self.test_btn = QPushButton("🧪 测试连接")
-        self.test_btn.clicked.connect(self.test_connection)
-        buttons_layout.addWidget(self.test_btn)
+        # self.test_btn = QPushButton("🧪 测试连接")
+        # self.test_btn.clicked.connect(self.test_connection)
+        # buttons_layout.addWidget(self.test_btn)
         
         layout.addLayout(buttons_layout)
         
@@ -199,14 +199,14 @@ class ConfigTab(QWidget, LoggerMixin):
     def load_config(self):
         """加载配置"""
         try:
-            # 加载大模型配置
-            current_llm = config_manager.get("selected_llm_provider", "deepseek")
-            if current_llm == "deepseek":
-                self.llm_provider_combo.setCurrentText("DeepSeek")
-            elif current_llm == "siliconflow":
-                self.llm_provider_combo.setCurrentText("SiliconFlow")
+            # # 加载大模型配置
+            # current_llm = config_manager.get("selected_llm_provider", "deepseek")
+            # if current_llm == "deepseek":
+            #     self.llm_provider_combo.setCurrentText("DeepSeek")
+            # elif current_llm == "siliconflow":
+            #     self.llm_provider_combo.setCurrentText("SiliconFlow")
             
-            self.on_llm_provider_changed()
+            # self.on_llm_provider_changed()
             
             # 加载TTS配置
             current_tts = config_manager.get("selected_tts_provider", "edge_tts")
@@ -226,18 +226,18 @@ class ConfigTab(QWidget, LoggerMixin):
             # 加载文字样式
             text_style = config_manager.get_text_style()
             self.text_font_combo.setCurrentText(text_style.get("font_family", "Microsoft YaHei"))
-            self.text_size_spinbox.setValue(text_style.get("font_size", 32))
+            self.text_size_spinbox.setValue(text_style.get("font_size", 60))
             self.text_position_combo.setCurrentText(text_style.get("position", "bottom"))
             self.text_animation_combo.setCurrentText(text_style.get("animation", "fade_in"))
             
-            # 加载模板选择
-            current_template = config_manager.get("selected_prompt_template", "children_story")
-            template_map = {
-                "children_story": "儿童故事",
-                "sci_fi_story": "科幻故事",
-                "motivational_story": "励志故事"
-            }
-            self.template_combo.setCurrentText(template_map.get(current_template, "儿童故事"))
+            # # 加载模板选择
+            # current_template = config_manager.get("selected_prompt_template", "children_story")
+            # template_map = {
+            #     "children_story": "儿童故事",
+            #     "sci_fi_story": "科幻故事",
+            #     "motivational_story": "励志故事"
+            # }
+            # self.template_combo.setCurrentText(template_map.get(current_template, "儿童故事"))
             
             self.status_label.setText("配置加载完成")
             self.status_label.setStyleSheet("color: green; font-weight: bold;")
@@ -247,24 +247,24 @@ class ConfigTab(QWidget, LoggerMixin):
             self.status_label.setText(f"加载配置失败: {e}")
             self.status_label.setStyleSheet("color: red; font-weight: bold;")
     
-    def on_llm_provider_changed(self):
-        """大模型提供商变更"""
-        provider_text = self.llm_provider_combo.currentText()
+    # def on_llm_provider_changed(self):
+    #     """大模型提供商变更"""
+    #     provider_text = self.llm_provider_combo.currentText()
         
-        if provider_text == "DeepSeek":
-            config = config_manager.get("llm_providers.deepseek", {})
-            self.llm_api_url_edit.setText(config.get("api_url", "https://api.deepseek.com/v1/chat/completions"))
-            self.llm_api_key_edit.setText(config.get("api_key", ""))
-            self.llm_model_edit.setText(config.get("model", "deepseek-chat"))
-        elif provider_text == "SiliconFlow":
-            config = config_manager.get("llm_providers.siliconflow", {})
-            self.llm_api_url_edit.setText(config.get("api_url", "https://api.siliconflow.cn/v1/chat/completions"))
-            self.llm_api_key_edit.setText(config.get("api_key", ""))
-            self.llm_model_edit.setText(config.get("model", "deepseek-ai/deepseek-llm-7b-chat"))
-        else:  # 自定义
-            self.llm_api_url_edit.setText("")
-            self.llm_api_key_edit.setText("")
-            self.llm_model_edit.setText("")
+    #     if provider_text == "DeepSeek":
+    #         config = config_manager.get("llm_providers.deepseek", {})
+    #         self.llm_api_url_edit.setText(config.get("api_url", "https://api.deepseek.com/v1/chat/completions"))
+    #         self.llm_api_key_edit.setText(config.get("api_key", ""))
+    #         self.llm_model_edit.setText(config.get("model", "deepseek-chat"))
+    #     elif provider_text == "SiliconFlow":
+    #         config = config_manager.get("llm_providers.siliconflow", {})
+    #         self.llm_api_url_edit.setText(config.get("api_url", "https://api.siliconflow.cn/v1/chat/completions"))
+    #         self.llm_api_key_edit.setText(config.get("api_key", ""))
+    #         self.llm_model_edit.setText(config.get("model", "deepseek-ai/deepseek-llm-7b-chat"))
+    #     else:  # 自定义
+    #         self.llm_api_url_edit.setText("")
+    #         self.llm_api_key_edit.setText("")
+    #         self.llm_model_edit.setText("")
     
     def on_tts_provider_changed(self):
         """TTS提供商变更"""

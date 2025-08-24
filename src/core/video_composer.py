@@ -78,6 +78,9 @@ class VideoComposer(LoggerMixin):
     def __init__(self):
         """初始化视频合成器"""
         self.temp_dir: Optional[str] = None
+        # 字体缓存，避免重复加载
+        self._font_cache = {}
+        self._loaded_font_path = None  # 记录已加载的字体路径
         self._resolution_map = {
             "1080p": (1920, 1080),
             "4K": (3840, 2160),
@@ -776,8 +779,6 @@ class VideoComposer(LoggerMixin):
         # 行间距只存在于行与行之间，所以是 (行数-1) * 行间距
         total_text_height = len(lines) * base_line_height + (len(lines) - 1) * request.line_spacing if len(lines) > 1 else base_line_height
         
-        # 添加调试日志
-        self.logger.info(f"打字机静态文本(正确行间距) - 文字高度: {base_line_height}px, 行间距: {request.line_spacing}px, 总高度: {total_text_height}px")
         
         # 在字幕区域内居中显示
         start_y = (subtitle_height - total_text_height) // 2
@@ -1207,6 +1208,11 @@ class VideoComposer(LoggerMixin):
         Returns:
             ImageFont.ImageFont: 字体对象
         """
+        # 检查缓存
+        cache_key = f"{font_family}_{font_size}"
+        if cache_key in self._font_cache:
+            return self._font_cache[cache_key]
+        
         try:
             # 获取系统字体列表
             system_fonts = self._get_system_fonts()
@@ -1216,28 +1222,44 @@ class VideoComposer(LoggerMixin):
                 if os.path.exists(font_path):
                     try:
                         font = ImageFont.truetype(font_path, font_size)
-                        self.logger.info(f"成功加载字体: {font_path}")
+                        # 只在第一次加载时输出日志
+                        if self._loaded_font_path != font_path:
+                            self.logger.info(f"成功加载字体: {font_path}")
+                            self._loaded_font_path = font_path
+                        # 缓存字体
+                        self._font_cache[cache_key] = font
                         return font
                     except Exception as e:
-                        self.logger.warning(f"字体加载失败 {font_path}: {e}")
+                        # 只在第一次尝试时输出警告
+                        if self._loaded_font_path != font_path:
+                            self.logger.warning(f"字体加载失败 {font_path}: {e}")
                         continue
             
             # 如果所有系统字体都无法加载，尝试使用用户指定的字体名称
             if font_family and font_family != "Microsoft YaHei":
                 try:
                     font = ImageFont.truetype(font_family, font_size)
-                    self.logger.info(f"使用用户指定字体: {font_family}")
+                    if self._loaded_font_path != font_family:
+                        self.logger.info(f"使用用户指定字体: {font_family}")
+                        self._loaded_font_path = font_family
+                    self._font_cache[cache_key] = font
                     return font
                 except Exception:
                     pass
             
             # 最后使用默认字体
-            self.logger.warning("未找到合适的中文字体，使用默认字体")
-            return ImageFont.load_default()
+            if self._loaded_font_path != "default":
+                self.logger.warning("未找到合适的中文字体，使用默认字体")
+                self._loaded_font_path = "default"
+            font = ImageFont.load_default()
+            self._font_cache[cache_key] = font
+            return font
             
         except Exception as e:
             self.logger.error(f"字体加载异常: {e}")
-            return ImageFont.load_default()
+            font = ImageFont.load_default()
+            self._font_cache[cache_key] = font
+            return font
     
     def _parse_background_color(self, color_str: str, opacity: float) -> Optional[Tuple[int, int, int, int]]:
         """

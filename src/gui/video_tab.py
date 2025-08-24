@@ -183,6 +183,36 @@ class VideoTab(QWidget, LoggerMixin):
         
         layout.addWidget(video_group)
         
+        # 操作按钮
+        buttons_layout = QVBoxLayout()
+        buttons_layout.setSpacing(8)  # 减小按钮间距
+        
+        self.generate_btn = QPushButton("🎬 生成视频")
+        self.generate_btn.setMinimumHeight(35)  # 减小按钮高度
+        self.generate_btn.clicked.connect(self.generate_video)
+        buttons_layout.addWidget(self.generate_btn)
+        
+        self.stop_btn = QPushButton("⏹ 停止生成")
+        self.stop_btn.setEnabled(False)
+        self.stop_btn.clicked.connect(self.stop_generation)
+        buttons_layout.addWidget(self.stop_btn)
+        
+        self.save_btn = QPushButton("💾 保存视频")
+        self.save_btn.setEnabled(False)
+        self.save_btn.clicked.connect(self.save_video)
+        buttons_layout.addWidget(self.save_btn)
+        
+        layout.addLayout(buttons_layout)
+        layout.addStretch()
+        
+        return panel
+    
+    def create_preview_panel(self):
+        """创建预览面板"""
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setSpacing(8)  # 减小间距
+        
         # 文字样式
         text_group = QGroupBox("文字样式")
         text_layout = QGridLayout(text_group)
@@ -318,36 +348,6 @@ class VideoTab(QWidget, LoggerMixin):
         text_layout.addLayout(subtitle_area_layout, 9, 1)
         
         layout.addWidget(text_group)
-        
-        # 操作按钮
-        buttons_layout = QVBoxLayout()
-        buttons_layout.setSpacing(8)  # 减小按钮间距
-        
-        self.generate_btn = QPushButton("🎬 生成视频")
-        self.generate_btn.setMinimumHeight(35)  # 减小按钮高度
-        self.generate_btn.clicked.connect(self.generate_video)
-        buttons_layout.addWidget(self.generate_btn)
-        
-        self.stop_btn = QPushButton("⏹ 停止生成")
-        self.stop_btn.setEnabled(False)
-        self.stop_btn.clicked.connect(self.stop_generation)
-        buttons_layout.addWidget(self.stop_btn)
-        
-        self.save_btn = QPushButton("💾 保存视频")
-        self.save_btn.setEnabled(False)
-        self.save_btn.clicked.connect(self.save_video)
-        buttons_layout.addWidget(self.save_btn)
-        
-        layout.addLayout(buttons_layout)
-        layout.addStretch()
-        
-        return panel
-    
-    def create_preview_panel(self):
-        """创建预览面板"""
-        panel = QWidget()
-        layout = QVBoxLayout(panel)
-        layout.setSpacing(8)  # 减小间距
         
         # 实时预览
         preview_group = QGroupBox("实时预览")
