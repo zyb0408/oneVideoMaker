@@ -36,6 +36,8 @@ class VideoTab(QWidget, LoggerMixin):
         self.font_color = "#FFFFFF"  # 默认字体颜色
         self.animation_speed = 1.0  # 默认动画速度
         self.line_spacing = 8  # 默认行间距
+        self.subtitle_area_top = 20  # 默认字幕区域顶部
+        self.subtitle_area_bottom = 80  # 默认字幕区域底部
         
         self.init_ui()
         self.load_config()
@@ -283,6 +285,38 @@ class VideoTab(QWidget, LoggerMixin):
         line_spacing_layout.addStretch()
         text_layout.addLayout(line_spacing_layout, 8, 1)
         
+        # 字幕区域设置（仅适用于滚动字幕）
+        text_layout.addWidget(QLabel("字幕区域:"), 9, 0)
+        subtitle_area_layout = QVBoxLayout()
+        
+        # 顶部位置
+        top_layout = QHBoxLayout()
+        top_layout.addWidget(QLabel("顶部:"))
+        self.subtitle_area_top_spinbox = QSpinBox()
+        self.subtitle_area_top_spinbox.setRange(0, 80)  # 0-80%
+        self.subtitle_area_top_spinbox.setValue(20)  # 默认20%
+        self.subtitle_area_top_spinbox.setSuffix("%")
+        self.subtitle_area_top_spinbox.setToolTip("设置字幕区域顶部位置（距离视频顶部的百分比）")
+        self.subtitle_area_top_spinbox.valueChanged.connect(self.on_subtitle_area_changed)
+        top_layout.addWidget(self.subtitle_area_top_spinbox)
+        top_layout.addStretch()
+        subtitle_area_layout.addLayout(top_layout)
+        
+        # 底部位置
+        bottom_layout = QHBoxLayout()
+        bottom_layout.addWidget(QLabel("底部:"))
+        self.subtitle_area_bottom_spinbox = QSpinBox()
+        self.subtitle_area_bottom_spinbox.setRange(20, 100)  # 20-100%
+        self.subtitle_area_bottom_spinbox.setValue(80)  # 默认80%
+        self.subtitle_area_bottom_spinbox.setSuffix("%")
+        self.subtitle_area_bottom_spinbox.setToolTip("设置字幕区域底部位置（距离视频顶部的百分比）")
+        self.subtitle_area_bottom_spinbox.valueChanged.connect(self.on_subtitle_area_changed)
+        bottom_layout.addWidget(self.subtitle_area_bottom_spinbox)
+        bottom_layout.addStretch()
+        subtitle_area_layout.addLayout(bottom_layout)
+        
+        text_layout.addLayout(subtitle_area_layout, 9, 1)
+        
         layout.addWidget(text_group)
         
         # 操作按钮
@@ -504,6 +538,8 @@ class VideoTab(QWidget, LoggerMixin):
                 background_opacity=self.background_opacity_slider.value() / 100.0,
                 background_enabled=self.background_enabled_cb.isChecked(),
                 line_spacing=self.line_spacing,  # 新增行间距参数
+                subtitle_area_top=self.subtitle_area_top,  # 新增字幕区域顶部
+                subtitle_area_bottom=self.subtitle_area_bottom,  # 新增字幕区域底部
                 animation=self.animation_combo.currentData() or "fade_in",
                 animation_duration=1.0,  # 可以后续增加控制
                 animation_speed=self.animation_speed  # 动画速度倍数
@@ -670,6 +706,19 @@ class VideoTab(QWidget, LoggerMixin):
         # 触发预览更新
         self._on_content_changed()
     
+    def on_subtitle_area_changed(self):
+        """字幕区域变化"""
+        self.subtitle_area_top = self.subtitle_area_top_spinbox.value()
+        self.subtitle_area_bottom = self.subtitle_area_bottom_spinbox.value()
+        
+        # 确保底部大于顶部
+        if self.subtitle_area_bottom <= self.subtitle_area_top:
+            self.subtitle_area_bottom = self.subtitle_area_top + 20
+            self.subtitle_area_bottom_spinbox.setValue(self.subtitle_area_bottom)
+        
+        # 触发预览更新
+        self._on_content_changed()
+    
     def refresh_preset_images(self):
         """刷新预设图片列表"""
         try:
@@ -763,6 +812,8 @@ class VideoTab(QWidget, LoggerMixin):
         self.position_combo.currentTextChanged.connect(self._on_content_changed)
         self.animation_combo.currentTextChanged.connect(self._on_content_changed)  # 新增动画选择
         self.line_spacing_spinbox.valueChanged.connect(self._on_content_changed)  # 新增行间距变化
+        self.subtitle_area_top_spinbox.valueChanged.connect(self._on_content_changed)  # 新增字幕区域变化
+        self.subtitle_area_bottom_spinbox.valueChanged.connect(self._on_content_changed)  # 新增字幕区域变化
         
         # 字体颜色变化时更新预览
         self.font_color_btn.clicked.connect(self._on_content_changed)
