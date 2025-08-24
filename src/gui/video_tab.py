@@ -84,7 +84,7 @@ class VideoTab(QWidget, LoggerMixin):
     def init_ui(self):
         """初始化用户界面"""
         layout = QHBoxLayout(self)
-        splitter = QSplitter(Qt.Horizontal)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
         layout.addWidget(splitter)
         
         # 左侧控制面板
@@ -231,7 +231,7 @@ class VideoTab(QWidget, LoggerMixin):
         
         text_layout.addWidget(QLabel("背景透明度:"), 5, 0)
         opacity_layout = QHBoxLayout()
-        self.background_opacity_slider = QSlider(Qt.Horizontal)
+        self.background_opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self.background_opacity_slider.setRange(0, 100)
         self.background_opacity_slider.setValue(50)
         self.background_opacity_slider.valueChanged.connect(self.on_opacity_changed)
@@ -248,6 +248,7 @@ class VideoTab(QWidget, LoggerMixin):
         self.animation_combo.addItem("无动画", "none")
         self.animation_combo.addItem("淡入", "fade_in")
         self.animation_combo.addItem("打字机效果", "typewriter")
+        self.animation_combo.addItem("滚动字幕", "scroll")
         self.animation_combo.addItem("从底部滑入", "slide_up")
         self.animation_combo.addItem("缩放效果", "scale")
         self.animation_combo.addItem("闪烁效果", "blink")
@@ -257,7 +258,7 @@ class VideoTab(QWidget, LoggerMixin):
         # 动画速度设置（仅对打字机效果有效）
         text_layout.addWidget(QLabel("动画速度:"), 7, 0)
         speed_layout = QHBoxLayout()
-        self.animation_speed_slider = QSlider(Qt.Horizontal)
+        self.animation_speed_slider = QSlider(Qt.Orientation.Horizontal)
         self.animation_speed_slider.setRange(1, 10)  # 1-10倍速度
         self.animation_speed_slider.setValue(1)  # 默认1倍速度
         self.animation_speed_slider.valueChanged.connect(self.on_animation_speed_changed)
@@ -310,7 +311,7 @@ class VideoTab(QWidget, LoggerMixin):
         self.preview_label.setMinimumSize(350, 250)  # 减小最小尺寸
         self.preview_label.setMaximumSize(700, 500)  # 减小最大尺寸
         self.preview_label.setStyleSheet("border: 1px solid #ccc; background-color: #f0f0f0;")
-        self.preview_label.setAlignment(Qt.AlignCenter)
+        self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_label.setScaledContents(True)
         self.preview_label.setText("🎨 实时预览\n请添加文本和背景图片")
         preview_layout.addWidget(self.preview_label)
@@ -756,7 +757,7 @@ class VideoTab(QWidget, LoggerMixin):
     
     def on_auto_preview_changed(self, state):
         """实时预览开关变化"""
-        if state == Qt.Checked:
+        if state == Qt.CheckState.Checked:
             self.update_preview()
     
     def update_preview(self):
@@ -787,7 +788,7 @@ class VideoTab(QWidget, LoggerMixin):
             self.logger.error(f"更新预览失败: {e}")
             self.preview_label.setText(f"⚠️ 预览错误: {str(e)[:30]}...")
     
-    def _create_preview_image(self, background_path: str, text: str) -> Image.Image:
+    def _create_preview_image(self, background_path: str, text: str):
         """创建预览图片"""
         try:
             # 打开背景图片
@@ -935,7 +936,7 @@ class VideoTab(QWidget, LoggerMixin):
             # 转换为QPixmap
             width, height = pil_image.size
             bytes_per_line = width * 3
-            q_image = QImage(pil_image.tobytes(), width, height, bytes_per_line, QImage.Format_RGB888)
+            q_image = QImage(pil_image.tobytes(), width, height, bytes_per_line, QImage.Format.Format_RGB888)
             
             return QPixmap.fromImage(q_image)
         except Exception as e:

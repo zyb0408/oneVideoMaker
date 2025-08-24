@@ -71,7 +71,7 @@ class VideoComposer(LoggerMixin):
     
     def __init__(self):
         """初始化视频合成器"""
-        self.temp_dir = None
+        self.temp_dir: Optional[str] = None
         self._resolution_map = {
             "1080p": (1920, 1080),
             "4K": (3840, 2160),
@@ -243,6 +243,8 @@ class VideoComposer(LoggerMixin):
                     img_resized = self._resize_image_with_padding(img, target_size)
                     
                     # 保存处理后的图片
+                    if self.temp_dir is None:
+                        raise RuntimeError("临时目录未初始化")
                     processed_path = os.path.join(self.temp_dir, f"bg_{i:04d}.jpg")
                     img_resized.save(processed_path, "JPEG", quality=95)
                     
@@ -333,6 +335,8 @@ class VideoComposer(LoggerMixin):
                         img_with_text = self._add_text_to_image(bg_img, text_segment, request)
                         
                         # 保存带文字的图片
+                        if self.temp_dir is None:
+                            raise RuntimeError("临时目录未初始化")
                         output_path = os.path.join(self.temp_dir, f"text_img_{i:04d}.jpg")
                         img_with_text.save(output_path, "JPEG", quality=95)
                         
@@ -347,6 +351,7 @@ class VideoComposer(LoggerMixin):
     def _split_text_for_images(self, text: str, num_images: int) -> List[str]:
         """
         将文本分割为多个段落，对应不同的图片
+        改进的分割逻辑，确保长文本不会被省略
         
         Args:
             text: 完整文本
@@ -358,29 +363,72 @@ class VideoComposer(LoggerMixin):
         if num_images == 1:
             return [text]
         
-        # 按句号分割
+        # 多级分割策略：句号 -> 感叹号 -> 问号 -> 逗号 -> 按字符数
+        separators = ['。', '！', '？', '，']
+        
+        # 首先尝试按句号分割
         sentences = [s.strip() for s in text.split('。') if s.strip()]
         
+        # 如果句号分割的段落太少，尝试其他分隔符
+        if len(sentences) < num_images:
+            for sep in separators[1:]:
+                temp_sentences = []
+                for sentence in sentences:
+                    temp_sentences.extend([s.strip() for s in sentence.split(sep) if s.strip()])
+                if len(temp_sentences) >= num_images:
+                    sentences = temp_sentences
+                    break
+        
+        # 如果分割后的段落仍然不够，按字符数均匀分割
+        if len(sentences) < num_images:
+            char_count = len(text)
+            chars_per_segment = max(1, char_count // num_images)
+            sentences = []
+            
+            for i in range(num_images):
+                start = i * chars_per_segment
+                end = start + chars_per_segment if i < num_images - 1 else char_count
+                segment = text[start:end].strip()
+                if segment:
+                    sentences.append(segment)
+        
+        # 分配文本到图片
         if len(sentences) <= num_images:
-            # 句子数少于图片数，每张图片一个句子
+            # 句子数少于或等于图片数
             segments = sentences[:]
-            # 补齐到图片数量
+            # 如果句子数少于图片数，用空字符串补齐
             while len(segments) < num_images:
                 segments.append("")
         else:
-            # 句子数多于图片数，平均分配
-            sentences_per_image = len(sentences) // num_images
+            # 句子数多于图片数，智能合并
             segments = []
+            sentences_per_image = len(sentences) // num_images
+            extra_sentences = len(sentences) % num_images
             
+            start_idx = 0
             for i in range(num_images):
-                start_idx = i * sentences_per_image
-                if i == num_images - 1:  # 最后一张图片包含剩余所有句子
-                    end_idx = len(sentences)
-                else:
-                    end_idx = (i + 1) * sentences_per_image
+                # 计算当前图片应该包含的句子数（前面的图片可能多分配一个句子）
+                current_count = sentences_per_image + (1 if i < extra_sentences else 0)
+                end_idx = start_idx + current_count
                 
                 segment_sentences = sentences[start_idx:end_idx]
-                segments.append('。'.join(segment_sentences) + ('。' if segment_sentences else ''))
+                
+                # 智能连接句子
+                if segment_sentences:
+                    # 检查原分隔符并智能连接
+                    if all('。' in s or s.endswith('。') for s in segment_sentences if s):
+                        segments.append('。'.join(segment_sentences).rstrip('。') + '。')
+                    else:
+                        segments.append(''.join(segment_sentences))
+                else:
+                    segments.append("")
+                
+                start_idx = end_idx
+        
+        # 记录分割结果用于调试
+        self.logger.info(f"文本分割结果: 原文长度={len(text)}, 图片数={num_images}, 分段数={len(segments)}")
+        for i, segment in enumerate(segments):
+            self.logger.info(f"段落{i}: {len(segment)}字符 - {segment[:50]}{'...' if len(segment) > 50 else ''}")
         
         return segments
     
@@ -450,6 +498,8 @@ class VideoComposer(LoggerMixin):
             
             # 保存图片（生成多个相同的帧来控制显示时间）
             for frame in range(frames_per_char):
+                if self.temp_dir is None:
+                    raise RuntimeError("临时目录未初始化")
                 output_path = os.path.join(
                     self.temp_dir, 
                     f"typewriter_{segment_idx:02d}_{char_idx:03d}_{frame:02d}.jpg"
@@ -463,6 +513,8 @@ class VideoComposer(LoggerMixin):
         final_frames = max(30, int(remaining_time * 30))  # 至少1秒
         
         for frame in range(final_frames):
+            if self.temp_dir is None:
+                raise RuntimeError("临时目录未初始化")
             output_path = os.path.join(
                 self.temp_dir, 
                 f"typewriter_{segment_idx:02d}_final_{frame:03d}.jpg"
@@ -479,7 +531,7 @@ class VideoComposer(LoggerMixin):
         request: VideoCompositionRequest
     ) -> Image.Image:
         """
-        在图片上添加文字
+        在图片上添加文字，支持自动换行和滚动显示
         
         Args:
             img: 背景图片
@@ -497,50 +549,242 @@ class VideoComposer(LoggerMixin):
         # 加载字体
         font = self._get_font(request.font_family, request.font_size)
         
-        # 计算文字位置
+        # 获取图片尺寸
         img_width, img_height = img.size
-        text_bbox = draw.textbbox((0, 0), text, font=font)
-        text_width = text_bbox[2] - text_bbox[0]
-        text_height = text_bbox[3] - text_bbox[1]
         
-        # 根据位置设置计算坐标
-        if request.text_position == "top":
-            x = (img_width - text_width) // 2
-            y = request.padding
-        elif request.text_position == "center":
-            x = (img_width - text_width) // 2
-            y = (img_height - text_height) // 2
-        elif request.text_position == "bottom":
-            x = (img_width - text_width) // 2
-            y = img_height - text_height - request.padding
-        else:  # custom
-            x = int(img_width * request.text_position_x / 100) - text_width // 2
-            y = int(img_height * request.text_position_y / 100) - text_height // 2
+        # 计算可用文本区域（考虑内边距）
+        text_area_width = img_width - 2 * request.padding
+        text_area_height = img_height - 2 * request.padding
         
-        # 绘制文字背景
-        if request.background_enabled and request.background_color and request.background_color != "transparent":
-            # 解析背景颜色，支持透明度设置
-            bg_color = self._parse_background_color(request.background_color, request.background_opacity)
-            if bg_color:
-                padding = request.padding
-                # 创建一个临时图像用于绘制半透明背景
-                overlay = Image.new('RGBA', img.size, (0, 0, 0, 0))
-                overlay_draw = ImageDraw.Draw(overlay)
-                
-                overlay_draw.rectangle(
-                    [x - padding, y - padding, x + text_width + padding, y + text_height + padding],
-                    fill=bg_color
-                )
-                
-                # 将背景叠加到原图上
-                img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
-                draw = ImageDraw.Draw(img)
+        # 将文本按宽度进行换行处理
+        wrapped_lines = self._wrap_text(text, font, text_area_width)
         
-        # 绘制文字
-        text_color = self._parse_color(request.font_color)
-        draw.text((x, y), text, font=font, fill=text_color)
+        # 计算所有文本的总高度
+        line_height = font.getbbox('A')[3] - font.getbbox('A')[1] + 5  # 加上行间距
+        total_text_height = len(wrapped_lines) * line_height
+        
+        # 决定文本显示策略
+        if total_text_height <= text_area_height:
+            # 文本能完全显示在屏幕内，使用正常定位
+            self._draw_static_text(img, wrapped_lines, font, request, text_area_width, text_area_height)
+        else:
+            # 文本过长，使用滚动显示或缩放字体
+            if request.animation == "scroll" or total_text_height > text_area_height * 2:
+                # 使用滚动显示
+                self._draw_scrolling_text(img, wrapped_lines, font, request, text_area_width, text_area_height)
+            else:
+                # 尝试缩小字体
+                self._draw_auto_scaled_text(img, text, request, text_area_width, text_area_height)
         
         return img
+    
+    def _wrap_text(self, text: str, font, max_width: int) -> List[str]:
+        """
+        将文本按指定宽度进行换行
+        
+        Args:
+            text: 要换行的文本
+            font: 字体对象
+            max_width: 最大宽度
+            
+        Returns:
+            List[str]: 换行后的文本列表
+        """
+        lines = []
+        
+        # 先按换行符分割
+        paragraphs = text.split('\n')
+        
+        for paragraph in paragraphs:
+            if not paragraph.strip():
+                lines.append('')
+                continue
+            
+            # 对每个段落进行换行处理
+            words = paragraph
+            current_line = ''
+            
+            for char in words:
+                test_line = current_line + char
+                bbox = font.getbbox(test_line)
+                text_width = bbox[2] - bbox[0]
+                
+                if text_width <= max_width:
+                    current_line = test_line
+                else:
+                    if current_line:
+                        lines.append(current_line)
+                        current_line = char
+                    else:
+                        # 单个字符就超宽了，强制添加
+                        lines.append(char)
+                        current_line = ''
+            
+            if current_line:
+                lines.append(current_line)
+        
+        return lines
+    
+    def _draw_static_text(
+        self, 
+        img: Image.Image, 
+        lines: List[str], 
+        font, 
+        request: VideoCompositionRequest,
+        text_area_width: int,
+        text_area_height: int
+    ):
+        """
+        绘制静态文本（正常定位）
+        """
+        draw = ImageDraw.Draw(img)
+        line_height = font.getbbox('A')[3] - font.getbbox('A')[1] + 5
+        total_text_height = len(lines) * line_height
+        
+        # 计算起始 Y 坐标
+        if request.text_position == "top":
+            start_y = request.padding
+        elif request.text_position == "center":
+            start_y = (img.height - total_text_height) // 2
+        elif request.text_position == "bottom":
+            start_y = img.height - total_text_height - request.padding
+        else:  # custom
+            start_y = int(img.height * request.text_position_y / 100) - total_text_height // 2
+        
+        # 绘制每一行
+        for i, line in enumerate(lines):
+            if not line.strip():
+                continue
+            
+            y = start_y + i * line_height
+            
+            # 计算 X 坐标（水平居中）
+            bbox = font.getbbox(line)
+            line_width = bbox[2] - bbox[0]
+            x = (img.width - line_width) // 2
+            
+            # 绘制文字背景
+            if request.background_enabled and request.background_color and request.background_color != "transparent":
+                self._draw_text_background(img, x, y, line_width, line_height, request)
+            
+            # 绘制文字
+            text_color = self._parse_color(request.font_color)
+            draw.text((x, y), line, font=font, fill=text_color)
+    
+    def _draw_scrolling_text(
+        self, 
+        img: Image.Image, 
+        lines: List[str], 
+        font, 
+        request: VideoCompositionRequest,
+        text_area_width: int,
+        text_area_height: int
+    ):
+        """
+        绘制滚动文本（从底部开始显示）
+        这里作为简化处理，只显示能容纳的部分
+        """
+        draw = ImageDraw.Draw(img)
+        line_height = font.getbbox('A')[3] - font.getbbox('A')[1] + 5
+        
+        # 计算能显示的最大行数
+        max_lines = text_area_height // line_height
+        
+        if max_lines <= 0:
+            return
+        
+        # 只显示前 max_lines 行，或者从最后几行开始显示
+        display_lines = lines[:max_lines] if len(lines) > max_lines else lines
+        
+        # 计算起始位置
+        if request.text_position == "top":
+            start_y = request.padding
+        elif request.text_position == "bottom":
+            start_y = img.height - len(display_lines) * line_height - request.padding
+        else:  # center or custom
+            start_y = (img.height - len(display_lines) * line_height) // 2
+        
+        # 绘制每一行
+        for i, line in enumerate(display_lines):
+            if not line.strip():
+                continue
+            
+            y = start_y + i * line_height
+            
+            # 计算 X 坐标（水平居中）
+            bbox = font.getbbox(line)
+            line_width = bbox[2] - bbox[0]
+            x = (img.width - line_width) // 2
+            
+            # 绘制文字背景
+            if request.background_enabled and request.background_color and request.background_color != "transparent":
+                self._draw_text_background(img, x, y, line_width, line_height, request)
+            
+            # 绘制文字
+            text_color = self._parse_color(request.font_color)
+            draw.text((x, y), line, font=font, fill=text_color)
+    
+    def _draw_auto_scaled_text(
+        self, 
+        img: Image.Image, 
+        text: str, 
+        request: VideoCompositionRequest,
+        text_area_width: int,
+        text_area_height: int
+    ):
+        """
+        自动缩放字体以适应文本内容
+        """
+        # 从当前字体大小开始逐渐减小
+        min_font_size = max(12, request.font_size // 3)  # 最小字体大小
+        
+        for test_size in range(request.font_size, min_font_size - 1, -2):
+            test_font = self._get_font(request.font_family, test_size)
+            wrapped_lines = self._wrap_text(text, test_font, text_area_width)
+            
+            line_height = test_font.getbbox('A')[3] - test_font.getbbox('A')[1] + 5
+            total_height = len(wrapped_lines) * line_height
+            
+            if total_height <= text_area_height:
+                # 找到合适的字体大小
+                self._draw_static_text(img, wrapped_lines, test_font, request, text_area_width, text_area_height)
+                self.logger.info(f"自动缩放字体: {request.font_size} -> {test_size}")
+                return
+        
+        # 如果最小字体仍然放不下，使用滚动显示
+        font = self._get_font(request.font_family, min_font_size)
+        wrapped_lines = self._wrap_text(text, font, text_area_width)
+        self._draw_scrolling_text(img, wrapped_lines, font, request, text_area_width, text_area_height)
+        self.logger.warning(f"文本过长，使用最小字体{min_font_size}和滚动显示")
+    
+    def _draw_text_background(
+        self, 
+        img: Image.Image, 
+        x: int, 
+        y: int, 
+        width: int, 
+        height: int, 
+        request: VideoCompositionRequest
+    ):
+        """
+        绘制文字背景
+        """
+        bg_color = self._parse_background_color(request.background_color, request.background_opacity)
+        if bg_color:
+            padding = request.padding // 2  # 使用较小的内边距
+            # 创建一个临时图像用于绘制半透明背景
+            overlay = Image.new('RGBA', img.size, (0, 0, 0, 0))
+            overlay_draw = ImageDraw.Draw(overlay)
+            
+            overlay_draw.rectangle(
+                [x - padding, y - padding, x + width + padding, y + height + padding],
+                fill=bg_color
+            )
+            
+            # 将背景叠加到原图上
+            img_rgba = img.convert('RGBA')
+            img_rgba = Image.alpha_composite(img_rgba, overlay)
+            img.paste(img_rgba.convert('RGB'))
     
     def _get_system_fonts(self) -> List[str]:
         """
@@ -583,7 +827,7 @@ class VideoComposer(LoggerMixin):
                 "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",  # Noto CJK
             ]
     
-    def _get_font(self, font_family: str, font_size: int) -> ImageFont.ImageFont:
+    def _get_font(self, font_family: str, font_size: int):
         """
         获取字体对象，优先支持中文字体，根据系统自动选择
         
@@ -713,6 +957,8 @@ class VideoComposer(LoggerMixin):
             if request.animation == "typewriter" and len(image_paths) > 10:
                 # 打字机效果：将所有帧作为视频序列
                 # 创建临时文件列表
+                if self.temp_dir is None:
+                    raise RuntimeError("临时目录未初始化")
                 filelist_path = os.path.join(self.temp_dir, "filelist.txt")
                 with open(filelist_path, 'w', encoding='utf-8') as f:
                     for img_path in image_paths:

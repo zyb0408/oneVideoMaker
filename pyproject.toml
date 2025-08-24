@@ -9,6 +9,7 @@ dependencies = [
     "edge-tts>=6.1.0",
     "ffmpeg-python>=0.2.0",
     "gtts>=2.4.0",
+    "moviepy>=2.2.1",
     "pillow>=11.3.0",
     "pydub>=0.25.1",
     "pyside6>=6.6.0",
