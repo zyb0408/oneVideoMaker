@@ -307,7 +307,7 @@ class VideoTab(QWidget, LoggerMixin):
         line_spacing_layout = QHBoxLayout()
         self.line_spacing_spinbox = QSpinBox()
         self.line_spacing_spinbox.setRange(0, 50)  # 0-50像素行间距
-        self.line_spacing_spinbox.setValue(8)  # 默认8像素
+        self.line_spacing_spinbox.setValue(15)  # 默认15像素
         self.line_spacing_spinbox.setSuffix("px")
         self.line_spacing_spinbox.setToolTip("设置文字行之间的间距，特别适用于滚动字幕")
         self.line_spacing_spinbox.valueChanged.connect(self.on_line_spacing_changed)
