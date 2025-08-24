@@ -35,7 +35,7 @@ class VideoTab(QWidget, LoggerMixin):
         self.background_color = "#000000"  # 默认背景颜色
         self.font_color = "#FFFFFF"  # 默认字体颜色
         self.animation_speed = 1.0  # 默认动画速度
-        self.line_spacing = 8  # 默认行间距
+        self.line_spacing = 20  # 默认行间距
         self.subtitle_area_top = 20  # 默认字幕区域顶部
         self.subtitle_area_bottom = 80  # 默认字幕区域底部
         
@@ -307,7 +307,7 @@ class VideoTab(QWidget, LoggerMixin):
         line_spacing_layout = QHBoxLayout()
         self.line_spacing_spinbox = QSpinBox()
         self.line_spacing_spinbox.setRange(0, 50)  # 0-50像素行间距
-        self.line_spacing_spinbox.setValue(15)  # 默认15像素
+        self.line_spacing_spinbox.setValue(20)  # 默认20像素
         self.line_spacing_spinbox.setSuffix("px")
         self.line_spacing_spinbox.setToolTip("设置文字行之间的间距，特别适用于滚动字幕")
         self.line_spacing_spinbox.valueChanged.connect(self.on_line_spacing_changed)
@@ -447,7 +447,7 @@ class VideoTab(QWidget, LoggerMixin):
                     break
             
             # 加载行间距设置
-            line_spacing = text_style.get("line_spacing", 5)
+            line_spacing = text_style.get("line_spacing", 20)
             self.line_spacing = line_spacing
             if hasattr(self, 'line_spacing_spinbox'):
                 self.line_spacing_spinbox.setValue(line_spacing)

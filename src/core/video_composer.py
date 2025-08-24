@@ -45,7 +45,7 @@ class VideoCompositionRequest:
     background_opacity: float = 0.5  # 背景透明度 0.0-1.0
     background_enabled: bool = True  # 是否启用文字背景
     padding: int = 10
-    line_spacing: int = 8  # 行间距，默认8像素
+    line_spacing: int = 20  # 行间距，默认20像素
     
     # 字幕显示区域设置（百分比）
     subtitle_area_top: int = 20    # 字幕区域顶部位置（距离视频顶部的百分比）
