@@ -34,6 +34,7 @@ class VideoTab(QWidget, LoggerMixin):
         self.story_text = ""
         self.background_color = "#000000"  # 默认背景颜色
         self.font_color = "#FFFFFF"  # 默认字体颜色
+        self.animation_speed = 1.0  # 默认动画速度
         
         self.init_ui()
         self.load_config()
@@ -192,8 +193,8 @@ class VideoTab(QWidget, LoggerMixin):
         
         text_layout.addWidget(QLabel("字号:"), 1, 0)
         self.font_size_spinbox = QSpinBox()
-        self.font_size_spinbox.setRange(16, 64)
-        self.font_size_spinbox.setValue(32)
+        self.font_size_spinbox.setRange(16, 120)
+        self.font_size_spinbox.setValue(60)
         text_layout.addWidget(self.font_size_spinbox, 1, 1)
         
         text_layout.addWidget(QLabel("位置:"), 2, 0)
@@ -252,6 +253,20 @@ class VideoTab(QWidget, LoggerMixin):
         self.animation_combo.addItem("闪烁效果", "blink")
         self.animation_combo.setCurrentText("淡入")  # 默认选择
         text_layout.addWidget(self.animation_combo, 6, 1)
+        
+        # 动画速度设置（仅对打字机效果有效）
+        text_layout.addWidget(QLabel("动画速度:"), 7, 0)
+        speed_layout = QHBoxLayout()
+        self.animation_speed_slider = QSlider(Qt.Horizontal)
+        self.animation_speed_slider.setRange(1, 10)  # 1-10倍速度
+        self.animation_speed_slider.setValue(1)  # 默认1倍速度
+        self.animation_speed_slider.valueChanged.connect(self.on_animation_speed_changed)
+        speed_layout.addWidget(self.animation_speed_slider)
+        
+        self.speed_label = QLabel("1.0x")
+        self.speed_label.setMinimumWidth(40)
+        speed_layout.addWidget(self.speed_label)
+        text_layout.addLayout(speed_layout, 7, 1)
         
         layout.addWidget(text_group)
         
@@ -468,7 +483,8 @@ class VideoTab(QWidget, LoggerMixin):
                 background_opacity=self.background_opacity_slider.value() / 100.0,
                 background_enabled=self.background_enabled_cb.isChecked(),
                 animation=self.animation_combo.currentData() or "fade_in",
-                animation_duration=1.0  # 可以后续增加控制
+                animation_duration=1.0,  # 可以后续增加控制
+                animation_speed=self.animation_speed  # 动画速度倍数
             )
             
             self.set_generating_state(True)
@@ -614,6 +630,16 @@ class VideoTab(QWidget, LoggerMixin):
     def on_opacity_changed(self, value):
         """透明度滑块变化"""
         self.opacity_label.setText(f"{value}%")
+    
+    def on_animation_speed_changed(self, value):
+        """动画速度滑块变化"""
+        # 将滑块值（1-10）转换为速度倍数（0.2x-2.0x）
+        speed = value / 5.0  # 1->0.2, 2->0.4, ..., 5->1.0, ..., 10->2.0
+        self.animation_speed = speed
+        self.speed_label.setText(f"{speed:.1f}x")
+        
+        # 触发预览更新
+        self._on_content_changed()
     
     def refresh_preset_images(self):
         """刷新预设图片列表"""

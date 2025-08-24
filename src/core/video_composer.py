@@ -47,6 +47,7 @@ class VideoCompositionRequest:
     padding: int = 10
     animation: str = "fade_in"
     animation_duration: float = 1.0
+    animation_speed: float = 0.7  # 动画速度倍数（0.2x-2.0x）
     
     # 图片切换设置
     image_transition_duration: float = 5.0
@@ -311,6 +312,9 @@ class VideoComposer(LoggerMixin):
         # 分割文本（如果需要分段显示）
         text_segments = self._split_text_for_images(story_text, len(background_images))
         
+        # 计算总文本长度（用于打字机效果的时间分配）
+        total_text_length = sum(len(segment.strip()) for segment in text_segments)
+        
         for i, (bg_path, text_segment) in enumerate(zip(background_images, text_segments)):
             try:
                 # 打开背景图片
@@ -319,9 +323,9 @@ class VideoComposer(LoggerMixin):
                     
                     # 根据动画类型生成不同的图片序列
                     if request.animation == "typewriter" and text_segment.strip():
-                        # 打字机效果：逐个字符显示
+                        # 打字机效果：逐个字符显示，传递音频时长和总文本长度
                         animation_images = self._create_typewriter_animation(
-                            bg_img, text_segment, request, i
+                            bg_img, text_segment, request, i, total_duration, total_text_length
                         )
                         text_image_paths.extend(animation_images)
                     else:
@@ -385,16 +389,20 @@ class VideoComposer(LoggerMixin):
         bg_img: Image.Image, 
         text: str, 
         request: VideoCompositionRequest, 
-        segment_idx: int
+        segment_idx: int,
+        audio_duration: float,
+        total_text_length: int
     ) -> List[str]:
         """
-        创建打字机效果的图片序列
+        创建打字机效果的图片序列，根据音频时长自动调整打字速度
         
         Args:
             bg_img: 背景图片
             text: 要显示的文本
             request: 合成请求
             segment_idx: 段落索引
+            audio_duration: 音频总时长（秒）
+            total_text_length: 总文本长度（用于计算分配的时间）
             
         Returns:
             list: 打字机动画图片路径列表
@@ -405,9 +413,33 @@ class VideoComposer(LoggerMixin):
         if not text:
             return animation_paths
         
-        # 每个字符显示的间隔帧数（大约每秒显示5个字符）
-        chars_per_second = 8  # 调整这个值可以控制打字速度
-        frames_per_char = max(1, 30 // chars_per_second)  # 30fps
+        # 根据音频时长和文本长度动态计算打字速度
+        # 为每个文本段分配相应的时间比例
+        text_char_count = len(text)
+        if total_text_length > 0:
+            # 按字符数比例分配时间，保留最后2秒显示完整文本
+            typing_duration = max(0.5, (audio_duration - 2.0) * (text_char_count / total_text_length))
+        else:
+            typing_duration = max(0.5, audio_duration - 2.0)
+        
+        # 应用用户设置的动画速度倍数
+        # 速度越大，打字时间越短
+        adjusted_typing_duration = typing_duration / request.animation_speed
+        adjusted_typing_duration = max(0.1, adjusted_typing_duration)  # 至少保改0.1秒
+        
+        # 计算每个字符显示的时间
+        if text_char_count > 0:
+            seconds_per_char = adjusted_typing_duration / text_char_count
+            frames_per_char = max(1, int(seconds_per_char * 30))  # 30fps
+        else:
+            seconds_per_char = 0.0
+            frames_per_char = 1
+        
+        # 记录打字机效果的参数，用于调试
+        self.logger.info(f"打字机效果参数 - 段落{segment_idx}: 文本长度={text_char_count}, "
+                        f"基础时间={typing_duration:.2f}秒, 速度倍数={request.animation_speed:.1f}x, "
+                        f"调整后时间={adjusted_typing_duration:.2f}秒, 每字符={seconds_per_char:.3f}秒, "
+                        f"每字符帧数={frames_per_char}")
         
         # 逐个字符生成图片
         for char_idx in range(1, len(text) + 1):
@@ -425,9 +457,10 @@ class VideoComposer(LoggerMixin):
                 img_with_text.save(output_path, "JPEG", quality=95)
                 animation_paths.append(output_path)
         
-        # 最后显示完整文本一段时间（大约3秒）
+        # 最后显示完整文本一段时间（剩余的音频时间）
         final_img = self._add_text_to_image(bg_img.copy(), text, request)
-        final_frames = 90  # 3秒 * 30fps
+        remaining_time = audio_duration - adjusted_typing_duration
+        final_frames = max(30, int(remaining_time * 30))  # 至少1秒
         
         for frame in range(final_frames):
             output_path = os.path.join(
