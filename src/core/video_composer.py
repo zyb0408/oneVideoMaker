@@ -45,6 +45,7 @@ class VideoCompositionRequest:
     background_opacity: float = 0.5  # 背景透明度 0.0-1.0
     background_enabled: bool = True  # 是否启用文字背景
     padding: int = 10
+    line_spacing: int = 8  # 行间距，默认8像素
     animation: str = "fade_in"
     animation_duration: float = 1.0
     animation_speed: float = 0.7  # 动画速度倍数（0.2x-2.0x）
@@ -638,7 +639,9 @@ class VideoComposer(LoggerMixin):
         绘制静态文本（正常定位）
         """
         draw = ImageDraw.Draw(img)
-        line_height = font.getbbox('A')[3] - font.getbbox('A')[1] + 5
+        # 使用可配置的行间距
+        base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
+        line_height = base_line_height + request.line_spacing
         total_text_height = len(lines) * line_height
         
         # 计算起始 Y 坐标
@@ -685,7 +688,9 @@ class VideoComposer(LoggerMixin):
         这里作为简化处理，只显示能容纳的部分
         """
         draw = ImageDraw.Draw(img)
-        line_height = font.getbbox('A')[3] - font.getbbox('A')[1] + 5
+        # 使用可配置的行间距
+        base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
+        line_height = base_line_height + request.line_spacing
         
         # 计算能显示的最大行数
         max_lines = text_area_height // line_height
@@ -742,7 +747,9 @@ class VideoComposer(LoggerMixin):
             test_font = self._get_font(request.font_family, test_size)
             wrapped_lines = self._wrap_text(text, test_font, text_area_width)
             
-            line_height = test_font.getbbox('A')[3] - test_font.getbbox('A')[1] + 5
+            # 使用可配置的行间距
+            base_line_height = test_font.getbbox('A')[3] - test_font.getbbox('A')[1]
+            line_height = base_line_height + request.line_spacing
             total_height = len(wrapped_lines) * line_height
             
             if total_height <= text_area_height:

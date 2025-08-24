@@ -35,6 +35,7 @@ class VideoTab(QWidget, LoggerMixin):
         self.background_color = "#000000"  # 默认背景颜色
         self.font_color = "#FFFFFF"  # 默认字体颜色
         self.animation_speed = 1.0  # 默认动画速度
+        self.line_spacing = 8  # 默认行间距
         
         self.init_ui()
         self.load_config()
@@ -260,7 +261,7 @@ class VideoTab(QWidget, LoggerMixin):
         speed_layout = QHBoxLayout()
         self.animation_speed_slider = QSlider(Qt.Orientation.Horizontal)
         self.animation_speed_slider.setRange(1, 10)  # 1-10倍速度
-        self.animation_speed_slider.setValue(1)  # 默认1倍速度
+        self.animation_speed_slider.setValue(5)  # 默认1倍速度
         self.animation_speed_slider.valueChanged.connect(self.on_animation_speed_changed)
         speed_layout.addWidget(self.animation_speed_slider)
         
@@ -268,6 +269,19 @@ class VideoTab(QWidget, LoggerMixin):
         self.speed_label.setMinimumWidth(40)
         speed_layout.addWidget(self.speed_label)
         text_layout.addLayout(speed_layout, 7, 1)
+        
+        # 行间距设置
+        text_layout.addWidget(QLabel("行间距:"), 8, 0)
+        line_spacing_layout = QHBoxLayout()
+        self.line_spacing_spinbox = QSpinBox()
+        self.line_spacing_spinbox.setRange(0, 50)  # 0-50像素行间距
+        self.line_spacing_spinbox.setValue(8)  # 默认8像素
+        self.line_spacing_spinbox.setSuffix("px")
+        self.line_spacing_spinbox.setToolTip("设置文字行之间的间距，特别适用于滚动字幕")
+        self.line_spacing_spinbox.valueChanged.connect(self.on_line_spacing_changed)
+        line_spacing_layout.addWidget(self.line_spacing_spinbox)
+        line_spacing_layout.addStretch()
+        text_layout.addLayout(line_spacing_layout, 8, 1)
         
         layout.addWidget(text_group)
         
@@ -398,6 +412,12 @@ class VideoTab(QWidget, LoggerMixin):
                     self.animation_combo.setCurrentIndex(i)
                     break
             
+            # 加载行间距设置
+            line_spacing = text_style.get("line_spacing", 5)
+            self.line_spacing = line_spacing
+            if hasattr(self, 'line_spacing_spinbox'):
+                self.line_spacing_spinbox.setValue(line_spacing)
+            
         except Exception as e:
             self.logger.error(f"加载配置失败: {e}")
     
@@ -483,6 +503,7 @@ class VideoTab(QWidget, LoggerMixin):
                 background_color=self.background_color,
                 background_opacity=self.background_opacity_slider.value() / 100.0,
                 background_enabled=self.background_enabled_cb.isChecked(),
+                line_spacing=self.line_spacing,  # 新增行间距参数
                 animation=self.animation_combo.currentData() or "fade_in",
                 animation_duration=1.0,  # 可以后续增加控制
                 animation_speed=self.animation_speed  # 动画速度倍数
@@ -642,6 +663,13 @@ class VideoTab(QWidget, LoggerMixin):
         # 触发预览更新
         self._on_content_changed()
     
+    def on_line_spacing_changed(self, value):
+        """行间距变化"""
+        self.line_spacing = value
+        
+        # 触发预览更新
+        self._on_content_changed()
+    
     def refresh_preset_images(self):
         """刷新预设图片列表"""
         try:
@@ -734,6 +762,7 @@ class VideoTab(QWidget, LoggerMixin):
         self.font_size_spinbox.valueChanged.connect(self._on_content_changed)
         self.position_combo.currentTextChanged.connect(self._on_content_changed)
         self.animation_combo.currentTextChanged.connect(self._on_content_changed)  # 新增动画选择
+        self.line_spacing_spinbox.valueChanged.connect(self._on_content_changed)  # 新增行间距变化
         
         # 字体颜色变化时更新预览
         self.font_color_btn.clicked.connect(self._on_content_changed)
