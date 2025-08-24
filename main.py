@@ -49,9 +49,9 @@ def main():
 def create_directories():
     """创建项目所需的目录结构"""
     directories = [
-        "src/data/stories",
-        "src/data/audio", 
-        "src/data/videos",
+        "data/stories",
+        "data/audio", 
+        "data/videos",
         "logs"
     ]
     
