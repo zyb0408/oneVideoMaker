@@ -569,10 +569,10 @@ class VideoComposer(LoggerMixin):
         font = self._get_font(request.font_family, request.font_size)
         wrapped_lines = self._wrap_text(text, font, bg_img.width - 2 * request.padding)
         
-        # 计算行高
+        # 计算行高（正确的行间距）
         base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
-        line_height = base_line_height + request.line_spacing
-        total_text_height = len(wrapped_lines) * line_height
+        # 总文本高度 = 所有文字高度 + 所有行间距
+        total_text_height = len(wrapped_lines) * base_line_height + (len(wrapped_lines) - 1) * request.line_spacing if len(wrapped_lines) > 1 else base_line_height
         
         # 计算字幕区域
         img_height = bg_img.height
@@ -732,10 +732,9 @@ class VideoComposer(LoggerMixin):
         # 将文本按宽度进行换行处理
         wrapped_lines = self._wrap_text(text, font, text_area_width)
         
-        # 计算所有文本的总高度
+        # 计算所有文本的总高度（正确的行间距）
         base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
-        line_height = base_line_height + request.line_spacing
-        total_text_height = len(wrapped_lines) * line_height
+        total_text_height = len(wrapped_lines) * base_line_height + (len(wrapped_lines) - 1) * request.line_spacing if len(wrapped_lines) > 1 else base_line_height
         
         # 决定文本显示策略
         if total_text_height <= subtitle_height:
@@ -771,13 +770,14 @@ class VideoComposer(LoggerMixin):
         subtitle_mask = Image.new('RGBA', (img.width, subtitle_height), (0, 0, 0, 0))
         subtitle_draw = ImageDraw.Draw(subtitle_mask)
         
-        # 使用可配置的行间距
+        # 正确的行间距实现：行间距是行与行之间的纯空白区域
         base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
-        line_height = base_line_height + request.line_spacing
-        total_text_height = len(lines) * line_height
+        # 总文本高度 = 所有文字高度 + 所有行间距
+        # 行间距只存在于行与行之间，所以是 (行数-1) * 行间距
+        total_text_height = len(lines) * base_line_height + (len(lines) - 1) * request.line_spacing if len(lines) > 1 else base_line_height
         
         # 添加调试日志
-        self.logger.info(f"打字机静态文本 - 基础行高: {base_line_height}px, 行间距: {request.line_spacing}px, 实际行高: {line_height}px")
+        self.logger.info(f"打字机静态文本(正确行间距) - 文字高度: {base_line_height}px, 行间距: {request.line_spacing}px, 总高度: {total_text_height}px")
         
         # 在字幕区域内居中显示
         start_y = (subtitle_height - total_text_height) // 2
@@ -787,10 +787,12 @@ class VideoComposer(LoggerMixin):
             if not line.strip():
                 continue
             
-            y = start_y + i * line_height
+            # 正确的行间距计算Y坐标
+            # Y坐标 = 起始位置 + 行索引 * 文字高度 + 之前所有行间距
+            y = start_y + i * base_line_height + i * request.line_spacing
             
             # 确保在字幕区域内
-            if y >= 0 and y + line_height <= subtitle_height:
+            if y >= 0 and y + base_line_height <= subtitle_height:
                 # 计算 X 坐标（水平居中）
                 bbox = font.getbbox(line)
                 line_width = bbox[2] - bbox[0]
@@ -798,7 +800,7 @@ class VideoComposer(LoggerMixin):
                 
                 # 绘制文字背景（如果启用）
                 if request.background_enabled and request.background_color and request.background_color != "transparent":
-                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, line_height, request)
+                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, base_line_height, request)
                 
                 # 绘制文字
                 text_color = self._parse_color(request.font_color)
@@ -833,24 +835,31 @@ class VideoComposer(LoggerMixin):
         subtitle_mask = Image.new('RGBA', (img.width, subtitle_height), (0, 0, 0, 0))
         subtitle_draw = ImageDraw.Draw(subtitle_mask)
         
-        # 使用可配置的行间距
+        # 正确的行间距实现：行间距是行与行之间的纯空白区域
         base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
-        line_height = base_line_height + request.line_spacing
+        # 每行占用的实际高度（包括行间距）
+        line_height_with_spacing = base_line_height + request.line_spacing
         
         # 计算能显示的最大行数
-        max_visible_lines = subtitle_height // line_height
+        # 最后一行不需要行间距，所以计算是：(n-1) * 完整行高 + 1 * 文字高
+        max_visible_lines = 1
+        remaining_height = subtitle_height - base_line_height
+        if remaining_height > 0:
+            max_visible_lines += remaining_height // line_height_with_spacing
         
         # 如果所有文本都能显示，则不需要滚动
         if len(lines) <= max_visible_lines:
             # 直接在区域内居中显示所有文本
-            actual_text_height = len(lines) * line_height
+            # 正确的行间距计算总高度
+            actual_text_height = len(lines) * base_line_height + (len(lines) - 1) * request.line_spacing if len(lines) > 1 else base_line_height
             start_y = (subtitle_height - actual_text_height) // 2
             
             for i, line in enumerate(lines):
                 if not line.strip():
                     continue
                 
-                y = start_y + i * line_height
+                # 正确的行间距计算Y坐标
+                y = start_y + i * base_line_height + i * request.line_spacing
                 
                 # 计算 X 坐标（水平居中）
                 bbox = font.getbbox(line)
@@ -859,7 +868,7 @@ class VideoComposer(LoggerMixin):
                 
                 # 绘制文字背景（如果启用）
                 if request.background_enabled and request.background_color and request.background_color != "transparent":
-                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, line_height, request)
+                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, base_line_height, request)
                 
                 # 绘制文字
                 text_color = self._parse_color(request.font_color)
@@ -875,10 +884,11 @@ class VideoComposer(LoggerMixin):
                 if not line.strip():
                     continue
                 
-                y = i * line_height
+                # 正确的行间距计算Y坐标
+                y = i * base_line_height + i * request.line_spacing
                 
                 # 确保在字幕区域内
-                if y + line_height <= subtitle_height:
+                if y + base_line_height <= subtitle_height:
                     # 计算 X 坐标（水平居中）
                     bbox = font.getbbox(line)
                     line_width = bbox[2] - bbox[0]
@@ -886,7 +896,7 @@ class VideoComposer(LoggerMixin):
                     
                     # 绘制文字背景（如果启用）
                     if request.background_enabled and request.background_color and request.background_color != "transparent":
-                        self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, line_height, request)
+                        self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, base_line_height, request)
                     
                     # 绘制文字
                     text_color = self._parse_color(request.font_color)
@@ -955,10 +965,10 @@ class VideoComposer(LoggerMixin):
         绘制静态文本（正常定位）
         """
         draw = ImageDraw.Draw(img)
-        # 使用可配置的行间距
+        # 使用正确的行间距
         base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
-        line_height = base_line_height + request.line_spacing
-        total_text_height = len(lines) * line_height
+        # 总文本高度 = 所有文字高度 + 所有行间距
+        total_text_height = len(lines) * base_line_height + (len(lines) - 1) * request.line_spacing if len(lines) > 1 else base_line_height
         
         # 计算起始 Y 坐标
         if request.text_position == "top":
@@ -975,7 +985,8 @@ class VideoComposer(LoggerMixin):
             if not line.strip():
                 continue
             
-            y = start_y + i * line_height
+            # 正确的行间距计算Y坐标
+            y = start_y + i * base_line_height + i * request.line_spacing
             
             # 计算 X 坐标（水平居中）
             bbox = font.getbbox(line)
@@ -984,7 +995,7 @@ class VideoComposer(LoggerMixin):
             
             # 绘制文字背景
             if request.background_enabled and request.background_color and request.background_color != "transparent":
-                self._draw_text_background(img, x, y, line_width, line_height, request)
+                self._draw_text_background(img, x, y, line_width, base_line_height, request)
             
             # 绘制文字
             text_color = self._parse_color(request.font_color)
@@ -1012,9 +1023,8 @@ class VideoComposer(LoggerMixin):
             text_area_height: 文本区域高度
             scroll_offset: 滚动偏移（像素，正值表示向上滚动）
         """
-        # 使用可配置的行间距
+        # 使用正确的行间距
         base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
-        line_height = base_line_height + request.line_spacing
         
         # 计算字幕显示区域（确保只在指定区域显示）
         img_height = img.height
@@ -1038,12 +1048,12 @@ class VideoComposer(LoggerMixin):
             if not line.strip():
                 continue
             
-            # 计算当前行的Y坐标（从最后一行向上排列）
+            # 计算当前行的Y坐标（正确的行间距）
             line_index_from_bottom = len(lines) - 1 - i
-            y = text_bottom_y - (line_index_from_bottom + 1) * line_height
+            y = text_bottom_y - (line_index_from_bottom + 1) * base_line_height - line_index_from_bottom * request.line_spacing
             
             # 只绘制在字幕区域内的文字
-            if y + line_height > 0 and y < subtitle_height:
+            if y + base_line_height > 0 and y < subtitle_height:
                 # 计算 X 坐标（水平居中）
                 bbox = font.getbbox(line)
                 line_width = bbox[2] - bbox[0]
@@ -1051,7 +1061,7 @@ class VideoComposer(LoggerMixin):
                 
                 # 绘制文字背景（如果启用）
                 if request.background_enabled and request.background_color and request.background_color != "transparent":
-                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, line_height, request)
+                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, base_line_height, request)
                 
                 # 绘制文字
                 text_color = self._parse_color(request.font_color)
@@ -1078,10 +1088,9 @@ class VideoComposer(LoggerMixin):
             test_font = self._get_font(request.font_family, test_size)
             wrapped_lines = self._wrap_text(text, test_font, text_area_width)
             
-            # 使用可配置的行间距
+            # 使用正确的行间距
             base_line_height = test_font.getbbox('A')[3] - test_font.getbbox('A')[1]
-            line_height = base_line_height + request.line_spacing
-            total_height = len(wrapped_lines) * line_height
+            total_height = len(wrapped_lines) * base_line_height + (len(wrapped_lines) - 1) * request.line_spacing if len(wrapped_lines) > 1 else base_line_height
             
             if total_height <= text_area_height:
                 # 找到合适的字体大小
