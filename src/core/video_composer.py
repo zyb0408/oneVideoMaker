@@ -599,9 +599,11 @@ class VideoComposer(LoggerMixin):
         fps = 30
         total_frames = int(adjusted_scroll_duration * fps)
         
-        # 滚动距离：从底部外面开始，到完全滚出顶部
-        scroll_start_offset = -subtitle_height  # 从字幕区域底部开始
-        scroll_end_offset = total_text_height + subtitle_height  # 滚动到所有文字都滚出屏幕
+        # 滚动距离计算：确保所有文字都能完整显示
+        # 开始：最后一行文字刚好从字幕区域底部开始进入（scroll_offset=0）
+        # 结束：第一行文字完全滚出字幕区域顶部（scroll_offset=total_text_height+subtitle_height）
+        scroll_start_offset = 0
+        scroll_end_offset = total_text_height + subtitle_height
         scroll_distance = scroll_end_offset - scroll_start_offset
         
         self.logger.info(f"滚动字幕参数 - 段落{segment_idx}: 文本行数={len(wrapped_lines)}, "
@@ -803,15 +805,13 @@ class VideoComposer(LoggerMixin):
             request: 视频合成请求
             text_area_width: 文本区域宽度
             text_area_height: 文本区域高度
-            scroll_offset: 滚动偏移（像素）
+            scroll_offset: 滚动偏移（像素，正值表示向上滚动）
         """
-        draw = ImageDraw.Draw(img)
-        
         # 使用可配置的行间距
         base_line_height = font.getbbox('A')[3] - font.getbbox('A')[1]
         line_height = base_line_height + request.line_spacing
         
-        # 计算字幕显示区域
+        # 计算字幕显示区域（确保只在指定区域显示）
         img_height = img.height
         subtitle_top = int(img_height * request.subtitle_area_top / 100)
         subtitle_bottom = int(img_height * request.subtitle_area_bottom / 100)
@@ -820,44 +820,40 @@ class VideoComposer(LoggerMixin):
         if subtitle_height <= 0:
             return
         
-        # 创建一个用于绘制文字的临时图像（大于字幕区域，以便滚动）
-        text_canvas_height = len(lines) * line_height + subtitle_height * 2  # 额外的空间用于滚动
-        text_canvas = Image.new('RGBA', (img.width, text_canvas_height), (0, 0, 0, 0))
-        text_draw = ImageDraw.Draw(text_canvas)
+        # 创建字幕区域的遮罩（只在指定区域绘制文字）
+        subtitle_mask = Image.new('RGBA', (img.width, subtitle_height), (0, 0, 0, 0))
+        subtitle_draw = ImageDraw.Draw(subtitle_mask)
         
-        # 在临时图像上绘制所有文字（从底部开始）
-        start_y = text_canvas_height - len(lines) * line_height + scroll_offset
+        # 计算文字开始位置：从字幕区域底部开始向上滚动
+        # scroll_offset=0时，第一行文字应该刚好从字幕区域底部进入
+        text_bottom_y = subtitle_height - scroll_offset
         
+        # 绘制所有文字行（从最后一行开始，向上排列）
         for i, line in enumerate(lines):
             if not line.strip():
                 continue
             
-            y = start_y + i * line_height
+            # 计算当前行的Y坐标（从最后一行向上排列）
+            line_index_from_bottom = len(lines) - 1 - i
+            y = text_bottom_y - (line_index_from_bottom + 1) * line_height
             
-            # 计算 X 坐标（水平居中）
-            bbox = font.getbbox(line)
-            line_width = bbox[2] - bbox[0]
-            x = (img.width - line_width) // 2
-            
-            # 绘制文字背景（如果启用）
-            if request.background_enabled and request.background_color and request.background_color != "transparent":
-                self._draw_text_background_on_canvas(text_canvas, x, y, line_width, line_height, request)
-            
-            # 绘制文字
-            text_color = self._parse_color(request.font_color)
-            text_draw.text((x, y), line, font=font, fill=text_color)
+            # 只绘制在字幕区域内的文字
+            if y + line_height > 0 and y < subtitle_height:
+                # 计算 X 坐标（水平居中）
+                bbox = font.getbbox(line)
+                line_width = bbox[2] - bbox[0]
+                x = (img.width - line_width) // 2
+                
+                # 绘制文字背景（如果启用）
+                if request.background_enabled and request.background_color and request.background_color != "transparent":
+                    self._draw_text_background_on_canvas(subtitle_mask, x, y, line_width, line_height, request)
+                
+                # 绘制文字
+                text_color = self._parse_color(request.font_color)
+                subtitle_draw.text((x, y), line, font=font, fill=text_color)
         
-        # 从临时图像中提取字幕区域并粘贴到原图上
-        # 计算在临时图像中的对应区域
-        canvas_top = max(0, subtitle_height)  # 在临时图像中的起始位置
-        canvas_bottom = min(text_canvas_height, canvas_top + subtitle_height)
-        
-        if canvas_bottom > canvas_top:
-            # 裁剪字幕区域
-            subtitle_crop = text_canvas.crop((0, canvas_top, img.width, canvas_bottom))
-            
-            # 将字幕粘贴到原图上
-            img.paste(subtitle_crop, (0, subtitle_top), subtitle_crop)
+        # 将字幕区域粘贴到原图的指定位置
+        img.paste(subtitle_mask, (0, subtitle_top), subtitle_mask)
     
     def _draw_auto_scaled_text(
         self, 
@@ -1113,8 +1109,8 @@ class VideoComposer(LoggerMixin):
         """
         try:
             # 如果是动画效果（有很多帧），使用不同的处理方式
-            if request.animation == "typewriter" and len(image_paths) > 10:
-                # 打字机效果：将所有帧作为视频序列
+            if (request.animation == "typewriter" or request.animation == "scroll") and len(image_paths) > 10:
+                # 打字机效果或滚动字幕：将所有帧作为视频序列
                 # 创建临时文件列表
                 if self.temp_dir is None:
                     raise RuntimeError("临时目录未初始化")
@@ -1163,7 +1159,7 @@ class VideoComposer(LoggerMixin):
             resolution = self._resolution_map[request.resolution]
             
             # 根据video_stream的类型正确访问视频流
-            if request.animation == "typewriter" and len(image_paths) > 10:
+            if (request.animation == "typewriter" or request.animation == "scroll") and len(image_paths) > 10:
                 # 对于concat demuxer，直接使用filter
                 video_stream = video_stream.filter('scale', resolution[0], resolution[1])
             else:
